@@ -7,11 +7,17 @@
 ![minSdk](https://img.shields.io/badge/minSdk-24-green.svg)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)
 
-2.0 版本完成了现代化升级：Gradle 9 + AGP 9 + Kotlin 2.3、AndroidX，断点数据库改用 **Room**，Kotlin 扩展新增 **Flow** 支持，示例 App 用 **Jetpack Compose** 重写。
+2.0 版本完成了现代化升级：
 
-- 📘 [下载流程与使用说明（图解）](docs/download-flow.html)：用浏览器打开
-- 🚀 [发布与引用指南](docs/publishing.md)
-- 📝 [更新日志](CHANGELOG.md)
+- 构建升级到 Gradle 9 + AGP 9 + Kotlin 2.3，迁移到 AndroidX。
+- 断点数据库改用 **Room**。
+- Kotlin 扩展新增 **Flow** 支持。
+- 示例 App 用 **Jetpack Compose** 重写。
+- 修复了原项目 issue 中仍然存在的问题，包括 chunked 资源下载失败、断点丢失、无法续传时任务一直失败、并发崩溃等。
+
+> 这是 **Java 版**（`upgrade/2.0-java` 分支），库代码保持 Java，API 与 1.x 基本一致。全部改为 Kotlin 的版本在 `upgrade/2.0-kotlin` 分支。
+
+相关文档见文末[「九、文档」](#九文档)。
 
 ## 一、特性
 
@@ -93,23 +99,23 @@ viewModelScope.launch {
 ### 队列
 
 ```kotlin
-val context = DownloadContext.QueueSet()
+val builder = DownloadContext.QueueSet()
     .setParentPathFile(parentDir)
     .commit()
-    .bind(url1).bind(url2).bind(url3)
-    .build()
+listOf(url1, url2, url3).forEach { builder.bind(it) }   // bind() 返回 DownloadTask，不能连着写
+val context = builder.build()
 context.startOnSerial(listener)   // 串行；startOnParallel(listener) 为并行
 ```
 
 ### 全局配置（可选）
 
 ```java
-DownloadDispatcher.setMaxParallelRunningCount(3);   // 最大并行任务数，默认 5
+DownloadDispatcher.setMaxParallelRunningCount(3);   // 最大并行任务数，默认 5；调大后排队任务立即开始
 RemitStoreOnSQLite.setRemitToDBDelayMillis(3000);   // 断点延迟入库时间，默认 1500 ms
 Util.enableConsoleLog();                             // 打开调试日志
 ```
 
-更多内容，包括完整的下载流程图、断点续传判断、分块与拦截器、Room 表结构、回调顺序和结束原因，见 [下载流程与使用说明](docs/download-flow.html)。
+完整的下载流程图、断点续传判断、分块与拦截器、Room 表结构、回调顺序和结束原因，见 [下载流程与使用说明](https://htmlpreview.github.io/?https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-java/docs/download-flow.html)。
 
 ## 四、模块
 
@@ -159,3 +165,14 @@ Util.enableConsoleLog();                             // 打开调试日志
 ## 八、许可证
 
 本项目基于 [Apache License 2.0](LICENSE.txt) 开源。
+
+## 九、文档
+
+| 文档 | 内容 |
+| --- | --- |
+| 📘 [下载流程与使用说明（图解）](https://htmlpreview.github.io/?https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-java/docs/download-flow.html) | 下载主流程、断点续传判断、分块与拦截器、Room 表结构、回调顺序、结束原因、使用方法 |
+| 🚀 [发布与引用指南](docs/publishing.md) | 发布到 JitPack、Maven Central、本地 Maven，以及其他项目如何引用 |
+| 📝 [更新日志](CHANGELOG.md) | 各版本的改动，包括这次修复的原项目 issue |
+| 🤝 [贡献指南](CONTRIBUTING.md) | 提交规范、测试要求 |
+
+> 图解页通过 htmlpreview 直接以网页打开；如果打不开，也可以克隆仓库后用浏览器打开 `docs/download-flow.html`。

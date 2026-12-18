@@ -98,7 +98,7 @@
   <a href="#fixes">8. 本次修复的 Bug</a>
   <a href="#upgrade">9. 升级改动清单</a>
   <a href="#caveats">10. 已知注意事项</a>
-  <a href="publishing.md">↗ 发布与引用指南</a>
+  <a href="https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-java/docs/publishing.md">↗ 发布与引用指南</a>
 </nav>
 
 <main>
@@ -442,7 +442,7 @@
 <h2 id="usage">7. 怎么使用</h2>
 
 <h3 id="deps">7.1 引入依赖</h3>
-<p>已配置三种渠道，坐标如下（发布步骤见 <a href="publishing.md">docs/publishing.md</a>）：</p>
+<p>已配置三种渠道，坐标如下（发布步骤见 <a href="https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-java/docs/publishing.md">docs/publishing.md</a>）：</p>
 <table>
   <tr><th>渠道</th><th>仓库</th><th>坐标</th></tr>
   <tr><td>JitPack</td><td><code>maven("https://jitpack.io")</code></td><td><code>com.github.XiongKe94.okdownload:&lt;模块&gt;:&lt;tag&gt;</code></td></tr>
@@ -645,7 +645,7 @@ Util.enableConsoleLog();                              // 打开调试日志</cod
   <li><strong>主线程查询</strong>：为了保持旧行为（<code>OkDownload.with()</code> 首次调用时同步加载断点），Room 开启了 <code>allowMainThreadQueries()</code>。断点很多时，建议在后台线程提前调用一次 <code>OkDownload.with()</code>。</li>
   <li><strong>降级</strong>：从 2.0 降回 1.x 时，旧的 helper 会看到 Room 的表结构；表名和列名是兼容的，但不保证完全无误。</li>
   <li><strong>Sample 只做了编译和单元测试验证</strong>，还没有在真机上跑过。</li>
-  <li><strong>发布</strong>：Maven Central 的 groupId 必须是你验证过的命名空间，所以从 <code>com.liulishuo.okdownload</code> 改成了 <code>io.github.xiongke94.okdownload</code>，代码包名不变。详见 <a href="publishing.md">publishing.md</a>。</li>
+  <li><strong>发布</strong>：Maven Central 的 groupId 必须是你验证过的命名空间，所以从 <code>com.liulishuo.okdownload</code> 改成了 <code>io.github.xiongke94.okdownload</code>，代码包名不变。详见 <a href="https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-java/docs/publishing.md">publishing.md</a>。</li>
 </ul>
 
 <p class="caption" style="margin-top:48px">本文档对应仓库 <code>okdownload</code> 2.0.0。源码路径都是相对仓库根目录的。</p>

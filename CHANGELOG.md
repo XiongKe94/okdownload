@@ -7,8 +7,10 @@ _2026-12-18_
 - 迁移到 AndroidX（`androidx.annotation`），minSdk 24，compileSdk/targetSdk 37，Java 17。
 - 构建升级到 Gradle 9.3.1 + AGP 9.1（内置 Kotlin 2.3），改用 Kotlin DSL 和版本目录（`gradle/libs.versions.toml`）。
 - `okdownload-breakpoint-sqlite` 改为基于 Room 实现（仍使用同一个 `okdownload-breakpoint.db` 文件）。已有的断点数据会自动从旧版数据库结构（版本 1..3）迁移到 Room 版本 4。移除了 `BlockInfoRow` / `BreakpointInfoRow`。
+- 已有断点但服务器不支持续传（返回 200 或 412）时，以前直接报错，现在会丢弃断点、从头重新下载；新增结束原因 `ResumeFailedCause.RESPONSE_RANGE_NOT_SUPPORTED`。
+- `FileDownloadMonitor.getMonitor()` 未设置监控时返回 `null`；`DownloadStore.markFileDirty` 声明 `throws IOException`。
 - 发布改用 `maven-publish`（`./gradlew publishToMavenLocal`），移除了 bintray / `uploadArchives` 脚本。
-- Maven 坐标变更为 `io.github.xiongke94.okdownload:<module>`（Maven Central）/ `com.github.XiongKe94.okdownload:<module>`（JitPack），详见 `docs/publishing.md`。
+- Maven 坐标变更为 `io.github.xiongke94.okdownload:<module>`（Maven Central）/ `com.github.XiongKe94.okdownload:<module>`（JitPack），详见 [发布与引用指南](docs/publishing.md)。
 
 #### 新特性
 

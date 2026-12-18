@@ -8,7 +8,7 @@
 
 ### 问题描述
 
-我遇到了以下问题（已经搜索过已有的 issue 并查看了 [文档](docs/download-flow.html)）：……
+我遇到了以下问题（已经搜索过已有的 issue，并查看了 [下载流程与使用说明](https://htmlpreview.github.io/?https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-java/docs/download-flow.html) 和 [更新日志](CHANGELOG.md) 中已修复的问题）：……
 
 ### 复现步骤
 
