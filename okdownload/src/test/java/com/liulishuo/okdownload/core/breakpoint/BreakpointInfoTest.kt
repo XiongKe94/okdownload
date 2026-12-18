@@ -156,4 +156,22 @@ class BreakpointInfoTest {
         assertThat(newBlockInfo.rangeLeft).isEqualTo(oldBlockInfo.rangeLeft)
         assertThat(newBlockInfo.rangeRight).isEqualTo(oldBlockInfo.rangeRight)
     }
+
+    @Test
+    fun blockInfoList_mutateWhileIterating_noConcurrentModification() {
+        // upstream #350 #143: the list is mutated on the download thread while other threads
+        // iterate it (copy/toString/totalOffset), simulate it deterministically here.
+        val info = BreakpointInfo(1, "url", File("p-path"), "filename")
+        val block: BlockInfo = mock()
+        whenever(block.copy()).then {
+            info.addBlock(BlockInfo(0, 1))
+            BlockInfo(0, 1)
+        }
+        info.addBlock(block)
+
+        val copy = info.copy()
+
+        assertThat(copy.blockCount).isEqualTo(1)
+        assertThat(info.blockCount).isEqualTo(2)
+    }
 }

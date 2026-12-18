@@ -23,12 +23,14 @@ import android.net.Uri
 import android.os.Build.VERSION_CODES.N
 import android.os.ParcelFileDescriptor
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
@@ -40,6 +42,7 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.channels.FileChannel
 
 @RunWith(RobolectricTestRunner::class)
@@ -112,6 +115,18 @@ class DownloadUriOutputStreamTest {
         outputStream.close()
         verify(out).close()
         verify(fos).close()
+    }
+
+    @Test
+    fun close_releaseFdWhenBufferCloseFailed() {
+        val error = IOException("flush on close failed")
+        doThrow(error).whenever(out).close()
+
+        val thrown = assertThrows(IOException::class.java) { outputStream.close() }
+
+        assertThat(thrown).isEqualTo(error)
+        verify(fos).close()
+        verify(pdf).close()
     }
 
     @Test

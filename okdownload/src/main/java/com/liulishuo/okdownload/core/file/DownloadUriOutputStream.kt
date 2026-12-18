@@ -74,9 +74,16 @@ class DownloadUriOutputStream : DownloadOutputStream {
 
     @Throws(IOException::class)
     override fun close() {
-        out.close()
-        fos.close()
-        pdf.close()
+        // upstream #349 #279: release the fd even if flushing the buffer on close fails.
+        try {
+            out.close()
+        } finally {
+            try {
+                fos.close()
+            } finally {
+                pdf.close()
+            }
+        }
     }
 
     @Throws(IOException::class)

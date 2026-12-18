@@ -50,7 +50,10 @@ class HeaderInterceptor : Interceptor.Connect {
         val blockInfo: BlockInfo = info.getBlock(blockIndex)
 
         var range = "bytes=" + blockInfo.rangeLeft + "-"
-        range += blockInfo.rangeRight
+        // upstream #339 #345: chunked resource has no known end, send open-ended "bytes=x-".
+        if (!info.isChunked) {
+            range += blockInfo.rangeRight
+        }
 
         connection.addHeader(RANGE, range)
         Util.d(
@@ -59,9 +62,10 @@ class HeaderInterceptor : Interceptor.Connect {
                 blockInfo.currentOffset + ")"
         )
 
-        // add etag if exist
+        // add etag if exist, only when actually resuming this block (upstream #258): at offset 0
+        // there is nothing to protect, and a changed ETag would wrongly fail a fresh download.
         val etag = info.etag
-        if (!etag.isNullOrEmpty()) {
+        if (!etag.isNullOrEmpty() && blockInfo.currentOffset > 0) {
             connection.addHeader(IF_MATCH, etag)
         }
 

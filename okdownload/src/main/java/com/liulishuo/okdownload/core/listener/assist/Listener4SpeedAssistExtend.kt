@@ -45,16 +45,18 @@ class Listener4SpeedAssistExtend : Listener4Assist.AssistExtend,
     ): Boolean {
         val speedModel = model as Listener4SpeedModel
 
-        speedModel.blockSpeeds!!.get(blockIndex).downloading(increaseBytes)
-        speedModel.taskSpeed!!.downloading(increaseBytes)
+        // upstream #350: null-safe, the model may have been recovered without info.
+        val blockSpeed = speedModel.getBlockSpeed(blockIndex)
+        val taskSpeed = speedModel.getOrCreateTaskSpeed()
+        blockSpeed.downloading(increaseBytes)
+        taskSpeed.downloading(increaseBytes)
 
         val callback = callback
         if (callback != null) {
             callback.progressBlock(
-                task, blockIndex, model.blockCurrentOffsetMap.get(blockIndex),
-                speedModel.getBlockSpeed(blockIndex)
+                task, blockIndex, model.getBlockCurrentOffset(blockIndex), blockSpeed
             )
-            callback.progress(task, model.currentOffset, speedModel.taskSpeed!!)
+            callback.progress(task, model.currentOffset, taskSpeed)
         }
 
         return true
@@ -66,12 +68,10 @@ class Listener4SpeedAssistExtend : Listener4Assist.AssistExtend,
     ): Boolean {
         val speedModel = model as Listener4SpeedModel
 
-        speedModel.blockSpeeds!!.get(blockIndex).endTask()
+        val blockSpeed = speedModel.getBlockSpeed(blockIndex)
+        blockSpeed.endTask()
 
-        callback?.blockEnd(
-            task, blockIndex, model.info!!.getBlock(blockIndex),
-            speedModel.getBlockSpeed(blockIndex)
-        )
+        callback?.blockEnd(task, blockIndex, model.info!!.getBlock(blockIndex), blockSpeed)
 
         return true
     }
@@ -105,7 +105,18 @@ class Listener4SpeedAssistExtend : Listener4Assist.AssistExtend,
         @set:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
         var blockSpeeds: SparseArray<SpeedCalculator>? = null
 
-        fun getBlockSpeed(blockIndex: Int): SpeedCalculator = blockSpeeds!!.get(blockIndex)
+        /** Get the speed calculator of the block, creating it if it doesn't exist yet. */
+        fun getBlockSpeed(blockIndex: Int): SpeedCalculator {
+            val blockSpeeds = blockSpeeds ?: SparseArray<SpeedCalculator>().also {
+                this.blockSpeeds = it
+            }
+            return blockSpeeds.get(blockIndex) ?: SpeedCalculator().also {
+                blockSpeeds.put(blockIndex, it)
+            }
+        }
+
+        internal fun getOrCreateTaskSpeed(): SpeedCalculator =
+            taskSpeed ?: SpeedCalculator().also { taskSpeed = it }
 
         override fun onInfoValid(info: BreakpointInfo) {
             super.onInfoValid(info)

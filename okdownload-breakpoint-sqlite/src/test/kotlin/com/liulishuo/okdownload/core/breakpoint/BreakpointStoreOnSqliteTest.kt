@@ -18,8 +18,11 @@ package com.liulishuo.okdownload.core.breakpoint
 
 import androidx.test.core.app.ApplicationProvider
 import com.liulishuo.okdownload.DownloadTask
+import com.liulishuo.okdownload.core.Util
 import com.liulishuo.okdownload.core.cause.EndCause
+import com.liulishuo.okdownload.core.exception.SQLiteException
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +30,7 @@ import org.junit.runner.RunWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -164,5 +168,29 @@ class BreakpointStoreOnSqliteTest {
             whenever(task.url).thenReturn("https://jacksgong.com/" + index++)
             return task
         }
+    }
+
+    @Test
+    fun cleanupWrites_databaseFailure_onlyLogged() {
+        Util.logger = mock()
+        val failure = SQLiteException("disk full")
+        doThrow(failure).whenever(helper).removeInfo(any())
+        doThrow(failure).whenever(helper).markFileClear(any())
+        onCache.markFileDirty(1)
+
+        // nobody up the stack handles an IOException on these paths
+        store.onTaskEnd(1, EndCause.COMPLETED, null)
+        store.remove(1)
+        assertThat(store.markFileClear(1)).isTrue()
+        assertThat(store.isFileDirty(1)).isFalse()
+    }
+
+    @Test
+    fun markFileDirty_databaseFailure_thrownAsIOException() {
+        val failure = SQLiteException("disk full")
+        doThrow(failure).whenever(helper).markFileDirty(any())
+
+        // propagated to MultiPointOutputStream.outputStream which fails the task with it
+        assertThatThrownBy { store.markFileDirty(1) }.isSameAs(failure)
     }
 }

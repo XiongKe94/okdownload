@@ -41,6 +41,7 @@ import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doThrow
@@ -595,6 +596,45 @@ class DownloadDispatcherTest {
 
         DownloadDispatcher.setMaxParallelRunningCount(2)
         assertThat(dispatcher.maxParallelRunningCount).isEqualTo(2)
+    }
+
+    @Test
+    fun setMaxParallelRunningCount_startsReadyCalls() {
+        doReturn(dispatcher).whenever(OkDownload.with()).downloadDispatcher
+        DownloadDispatcher.setMaxParallelRunningCount(1)
+
+        runningAsyncCalls.add(DownloadCall.create(mockTask(), true, store))
+        val readyCall1 = DownloadCall.create(mockTask(), true, store)
+        val readyCall2 = DownloadCall.create(mockTask(), true, store)
+        readyAsyncCalls.add(readyCall1)
+        readyAsyncCalls.add(readyCall2)
+
+        DownloadDispatcher.setMaxParallelRunningCount(3)
+
+        assertThat(readyAsyncCalls).isEmpty()
+        assertThat(runningAsyncCalls).contains(readyCall1, readyCall2)
+        verify(dispatcher.executorService).execute(readyCall1)
+        verify(dispatcher.executorService).execute(readyCall2)
+    }
+
+    @Test
+    fun cancelAll_iteratesCallsUnderLock() {
+        readyAsyncCalls.add(spy(DownloadCall.create(mockTask(1), true, store)))
+        runningAsyncCalls.add(spy(DownloadCall.create(mockTask(2), true, store)))
+        runningSyncCalls.add(spy(DownloadCall.create(mockTask(3), false, store)))
+
+        val holdsLock = ArrayList<Boolean>()
+        for (calls in listOf(readyAsyncCalls, runningAsyncCalls, runningSyncCalls)) {
+            doAnswer {
+                holdsLock.add(Thread.holdsLock(dispatcher))
+                it.callRealMethod()
+            }.whenever(calls).iterator()
+        }
+
+        dispatcher.cancelAll()
+
+        assertThat(holdsLock).isNotEmpty()
+        assertThat(holdsLock).containsOnly(true)
     }
 
     @Test

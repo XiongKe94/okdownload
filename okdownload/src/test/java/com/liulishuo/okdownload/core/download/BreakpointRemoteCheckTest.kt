@@ -26,11 +26,13 @@ import com.liulishuo.okdownload.core.cause.ResumeFailedCause
 import com.liulishuo.okdownload.core.exception.FileBusyAfterRunException
 import com.liulishuo.okdownload.core.exception.ServerCanceledException
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -133,6 +135,62 @@ class BreakpointRemoteCheckTest {
 
         check.check()
         // no exception
+    }
+
+    @Test
+    fun check_okWithBreakpoint_notResumableAndNoThrow() {
+        mockOkDownload()
+        // upstream #287: real strategy, trial answers 200 (Range ignored) with a breakpoint.
+        mockRealPreconditionStrategy()
+        whenever(info.totalOffset).thenReturn(100L)
+        whenever(connectTrial.responseCode).thenReturn(HttpURLConnection.HTTP_OK)
+
+        check.check()
+
+        assertThat(check.isResumable).isFalse()
+        assertThat(check.cause).isEqualTo(ResumeFailedCause.RESPONSE_RANGE_NOT_SUPPORTED)
+    }
+
+    @Test
+    fun check_preconditionFailedWithBreakpoint_notResumableAndNoThrow() {
+        mockOkDownload()
+        // upstream #175 #422: If-Match failed on the trial, restart instead of throwing.
+        mockRealPreconditionStrategy()
+        whenever(info.totalOffset).thenReturn(100L)
+        whenever(connectTrial.responseCode).thenReturn(HttpURLConnection.HTTP_PRECON_FAILED)
+
+        check.check()
+
+        assertThat(check.isResumable).isFalse()
+        assertThat(check.cause).isEqualTo(ResumeFailedCause.RESPONSE_PRECONDITION_FAILED)
+    }
+
+    @Test
+    fun check_notFoundWithBreakpoint_stillServerCanceled() {
+        mockOkDownload()
+        mockRealPreconditionStrategy()
+        whenever(info.totalOffset).thenReturn(100L)
+        whenever(connectTrial.responseCode).thenReturn(HttpURLConnection.HTTP_NOT_FOUND)
+
+        assertThrows(ServerCanceledException::class.java) { check.check() }
+    }
+
+    private fun mockRealPreconditionStrategy() {
+        val strategy = spy(DownloadStrategy())
+        doNothing().whenever(strategy).validFilenameFromResponse(any(), any(), any())
+        doReturn(strategy).whenever(OkDownload.with()).downloadStrategy
+    }
+
+    @Test
+    fun isRestartFromBeginningPass() {
+        val cause = ResumeFailedCause.RESPONSE_PRECONDITION_FAILED
+        assertThat(check.isRestartFromBeginningPass(HttpURLConnection.HTTP_OK, cause)).isTrue()
+        assertThat(check.isRestartFromBeginningPass(HttpURLConnection.HTTP_PRECON_FAILED, cause))
+            .isTrue()
+        assertThat(check.isRestartFromBeginningPass(HttpURLConnection.HTTP_OK, null)).isFalse()
+        assertThat(check.isRestartFromBeginningPass(HttpURLConnection.HTTP_NOT_FOUND, cause))
+            .isFalse()
+        assertThat(check.isRestartFromBeginningPass(500, cause)).isFalse()
     }
 
     @Test

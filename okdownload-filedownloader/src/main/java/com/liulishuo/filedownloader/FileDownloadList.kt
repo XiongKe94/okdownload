@@ -79,7 +79,10 @@ class FileDownloadList internal constructor() {
 
     fun remove(downloadTaskAdapter: DownloadTaskAdapter): Boolean {
         Util.d(TAG, "remove task: " + downloadTaskAdapter.id)
-        return list.remove(downloadTaskAdapter)
+        // guarded like every other access of list (upstream PR #493)
+        synchronized(list) {
+            return list.remove(downloadTaskAdapter)
+        }
     }
 
     /**

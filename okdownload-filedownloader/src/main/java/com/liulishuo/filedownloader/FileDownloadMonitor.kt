@@ -44,10 +44,11 @@ object FileDownloadMonitor {
     }
 
     /**
-     * The global monitor; like the Java original, reading it while no monitor is set throws
-     * [NullPointerException], check [isValid] first.
+     * The global monitor, `null` if none is set (as in FileDownloader 1.7.7). It used to throw
+     * [NullPointerException] in that case, which also raced with [releaseGlobalMonitor] between
+     * an [isValid] check and the read (upstream #468).
      */
-    val monitor: IMonitor get() = monitorAdapter!!.callbackMonitor
+    val monitor: IMonitor? get() = monitorAdapter?.callbackMonitor
 
     internal val downloadMonitor: DownloadMonitor? get() = monitorAdapter
 

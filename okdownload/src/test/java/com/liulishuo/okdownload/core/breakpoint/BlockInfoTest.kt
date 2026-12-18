@@ -60,5 +60,6 @@ class BlockInfoTest {
     fun chunked() {
         val info = BlockInfo(0, CHUNKED_CONTENT_LENGTH, 0)
         assertThat(info.contentLength).isEqualTo(CHUNKED_CONTENT_LENGTH)
+        assertThat(info.rangeRight).isEqualTo(CHUNKED_CONTENT_LENGTH)
     }
 }

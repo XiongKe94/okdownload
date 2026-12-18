@@ -16,10 +16,14 @@
 
 package com.liulishuo.okdownload.core.breakpoint
 
+import android.content.Context
+import android.util.SparseArray
+import androidx.test.core.app.ApplicationProvider
 import com.liulishuo.okdownload.DownloadTask
 import com.liulishuo.okdownload.OkDownload
 import com.liulishuo.okdownload.core.Util
 import com.liulishuo.okdownload.core.cause.EndCause
+import com.liulishuo.okdownload.core.exception.SQLiteException
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Assert.assertThrows
@@ -33,6 +37,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -190,21 +195,55 @@ class RemitStoreOnSQLiteTest {
     fun syncCacheToDB() {
         Util.logger = mock()
 
-        val info = mock<BreakpointInfo>()
-        whenever(onCache[1]).thenReturn(info)
-
         store.syncCacheToDB(1)
         verify(helper).runInTransaction(any())
         verify(helper).removeInfo(eq(1))
-        verify(helper, never()).insert(eq(info))
+        verify(helper, never()).insert(any())
 
-        whenever(info.filename).thenReturn("filename")
-        store.syncCacheToDB(1)
-        verify(helper, never()).insert(eq(info))
-
-        whenever(info.totalOffset).thenReturn(1L)
+        // upstream #408: also an info without filename / offset yet must be inserted, otherwise
+        // the following row updates (once the id is free to the database) hit no row.
+        val info = mock<BreakpointInfo>()
+        whenever(onCache[1]).thenReturn(info)
         store.syncCacheToDB(1)
         verify(helper).insert(eq(info))
+    }
+
+    @Test
+    fun syncCacheToDB_thenUpdates_persistBreakpoint() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val realHelper = BreakpointSQLiteHelper(BreakpointDatabase.createInMemory(ctx))
+        try {
+            // a fresh task: no filename from response and nothing downloaded yet
+            val info = BreakpointInfo(1, "url", File("p-path"), null)
+            val cache = BreakpointStoreOnCache(
+                SparseArray<BreakpointInfo>().apply { put(1, info) }, ArrayList(), HashMap()
+            )
+            val sqlite = BreakpointStoreOnSQLite(realHelper, cache)
+            val remitStore = RemitStoreOnSQLite(mock(), sqlite, cache, realHelper)
+            remitStore.syncCacheToDB(1)
+
+            // after the sync the id is free to the database, so updates go to the stored row
+            info.addBlock(BlockInfo(0, 100))
+            sqlite.update(info)
+            info.getBlock(0).increaseCurrentOffset(10)
+            realHelper.updateBlockIncrease(info, 0, info.getBlock(0).currentOffset)
+
+            val stored = realHelper.loadToCache()[1]
+            assertThat(stored).isNotNull()
+            assertThat(stored.blockCount).isEqualTo(1)
+            assertThat(stored.getBlock(0).currentOffset).isEqualTo(10)
+        } finally {
+            realHelper.close()
+        }
+    }
+
+    @Test
+    fun removeInfo_databaseFailure_notThrown() {
+        Util.logger = mock()
+        doThrow(SQLiteException("full")).whenever(helper).removeInfo(1)
+
+        // runs on the remit handler thread, must not crash it
+        store.removeInfo(1)
     }
 
     @Test
@@ -234,6 +273,25 @@ class RemitStoreOnSQLiteTest {
 
         RemitStoreOnSQLite.setRemitToDBDelayMillis(1)
         assertThat(realRemitHelper.delayMillis).isEqualTo(1)
+    }
+
+    @Test
+    fun setRemitToDBDelayMillis_realOkDownloadWithSQLiteStore() {
+        // upstream #500: OkDownload.breakpointStore used to be the raw BreakpointStoreOnSQLite, so
+        // this always threw on a real OkDownload instance.
+        val sqliteStore = BreakpointStoreOnSQLite(ApplicationProvider.getApplicationContext<Context>())
+        try {
+            val okDownload = OkDownload.Builder(ApplicationProvider.getApplicationContext())
+                .downloadStore(sqliteStore)
+                .build()
+            OkDownload.singleton = null
+            OkDownload.setSingletonInstance(okDownload)
+
+            assertThat(okDownload.breakpointStore).isInstanceOf(RemitStoreOnSQLite::class.java)
+            RemitStoreOnSQLite.setRemitToDBDelayMillis(100)
+        } finally {
+            sqliteStore.close()
+        }
     }
 
     @Test

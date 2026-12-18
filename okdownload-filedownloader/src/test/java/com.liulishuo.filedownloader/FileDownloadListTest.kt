@@ -33,6 +33,8 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -166,5 +168,26 @@ class FileDownloadListTest {
         assertThat(FileDownloadList.impl.remove(null, null)).isFalse()
         val downloadTaskAdapter = FileDownloadList.impl.list[0]
         assertThat(FileDownloadList.impl.remove(downloadTaskAdapter)).isTrue()
+    }
+
+    @Test
+    fun remove_guardedByListLock() {
+        // upstream PR #493: remove() must take the same lock as the other list accesses
+        val list = FileDownloadList.impl.list
+        val task = list[0]
+        val removed = CountDownLatch(1)
+        val remover = Thread {
+            FileDownloadList.impl.remove(task)
+            removed.countDown()
+        }
+
+        synchronized(list) {
+            remover.start()
+            assertThat(removed.await(200, TimeUnit.MILLISECONDS)).isFalse()
+            assertThat(list).contains(task)
+        }
+
+        assertThat(removed.await(5, TimeUnit.SECONDS)).isTrue()
+        assertThat(list).doesNotContain(task)
     }
 }

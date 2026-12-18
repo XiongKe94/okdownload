@@ -97,6 +97,22 @@ class Listener4SpeedAssistExtendTest {
     }
 
     @Test
+    fun dispatchFetchProgress_withUnValidModel_noNpe() {
+        // upstream #350: model without info has no speed calculators yet.
+        val invalidModel = Listener4SpeedAssistExtend.Listener4SpeedModel(1)
+
+        val result = assistExtend.dispatchFetchProgress(task, 1, 3L, invalidModel)
+        assertThat(result).isTrue()
+
+        assertThat(invalidModel.taskSpeed).isNotNull()
+        assertThat(invalidModel.blockSpeeds!!.get(1)).isNotNull()
+        verify(callback).progressBlock(
+            eq(task), eq(1), eq(0L), eq(invalidModel.getBlockSpeed(1))
+        )
+        verify(callback).progress(eq(task), eq(0L), eq(invalidModel.taskSpeed!!))
+    }
+
+    @Test
     fun dispatchBlockEnd() {
         val result = assistExtend.dispatchBlockEnd(task, 0, model)
         assertThat(result).isTrue()

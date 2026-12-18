@@ -169,9 +169,12 @@ open class DownloadDispatcher internal constructor(
         skipProceedCallCount.incrementAndGet()
         // assemble tasks
         val taskList: MutableList<DownloadTask> = ArrayList()
-        for (call in readyAsyncCalls) taskList.add(call.task)
-        for (call in runningAsyncCalls) taskList.add(call.task)
-        for (call in runningSyncCalls) taskList.add(call.task)
+        // upstream #435: the call lists are mutated under the dispatcher lock elsewhere.
+        synchronized(this) {
+            for (call in readyAsyncCalls) taskList.add(call.task)
+            for (call in runningAsyncCalls) taskList.add(call.task)
+            for (call in runningSyncCalls) taskList.add(call.task)
+        }
 
         if (taskList.isNotEmpty()) {
             cancelLocked(taskList.toTypedArray<IdentifiedTask>())
@@ -536,7 +539,11 @@ open class DownloadDispatcher internal constructor(
                 )
             }
 
-            dispatcher.maxParallelRunningCount = max(1, maxParallelRunningCount)
+            synchronized(dispatcher) {
+                dispatcher.maxParallelRunningCount = max(1, maxParallelRunningCount)
+                // start queued calls right away if the limit was raised.
+                dispatcher.processCalls()
+            }
         }
     }
 }

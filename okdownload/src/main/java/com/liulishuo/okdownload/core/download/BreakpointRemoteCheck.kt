@@ -25,6 +25,7 @@ import com.liulishuo.okdownload.core.cause.ResumeFailedCause
 import com.liulishuo.okdownload.core.exception.FileBusyAfterRunException
 import com.liulishuo.okdownload.core.exception.ServerCanceledException
 import java.io.IOException
+import java.net.HttpURLConnection
 
 class BreakpointRemoteCheck(
     private val task: DownloadTask,
@@ -102,6 +103,7 @@ class BreakpointRemoteCheck(
 
         // 3. check whether server cancelled.
         if (!isTrialSpecialPass(responseCode, instanceLength, isResumable) &&
+            !isRestartFromBeginningPass(responseCode, resumeFailedCause) &&
             downloadStrategy.isServerCanceled(responseCode, info.totalOffset != 0L)
         ) {
             throw ServerCanceledException(responseCode, info.totalOffset)
@@ -118,6 +120,17 @@ class BreakpointRemoteCheck(
 
         return false
     }
+
+    /**
+     * upstream #287 #175 #259 #422: a 200 (Range ignored) or 412 (If-Match failed) trial response
+     * with a breakpoint only means the breakpoint can't be resumed, the resource itself is
+     * available, so let the caller discard the breakpoint and download from the beginning instead
+     * of throwing [ServerCanceledException] on every retry.
+     */
+    @VisibleForTesting
+    fun isRestartFromBeginningPass(responseCode: Int, cause: ResumeFailedCause?): Boolean =
+        cause != null && (responseCode == HttpURLConnection.HTTP_OK ||
+            responseCode == HttpURLConnection.HTTP_PRECON_FAILED)
 
     // convenient for unit-test.
     @VisibleForTesting

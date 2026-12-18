@@ -17,6 +17,10 @@
 
 package com.liulishuo.okdownload
 
+import android.content.ContentResolver
+import android.content.Context
+import android.database.Cursor
+import android.net.Uri
 import com.liulishuo.okdownload.StatusUtil.Status.COMPLETED
 import com.liulishuo.okdownload.StatusUtil.Status.PENDING
 import com.liulishuo.okdownload.StatusUtil.Status.RUNNING
@@ -180,6 +184,45 @@ class StatusUtilTest {
 
         whenever(info.totalLength).thenReturn(0L)
         assertThat(StatusUtil.isCompletedOrUnknown(task)).isEqualTo(StatusUtil.Status.UNKNOWN)
+    }
+
+    @Test
+    fun isCompletedOrUnknown_contentUri() {
+        // upstream #90: File.exists() is meaningless for content:// tasks.
+        val contentUri: Uri = mock()
+        whenever(contentUri.scheme).thenReturn(ContentResolver.SCHEME_CONTENT)
+        val context: Context = mock()
+        val resolver: ContentResolver = mock()
+        val okDownload = OkDownload.with()
+        whenever(okDownload.context).thenReturn(context)
+        whenever(context.contentResolver).thenReturn(resolver)
+        val cursor: Cursor = mock()
+        whenever(resolver.query(contentUri, null, null, null, null)).thenReturn(cursor)
+
+        val task: DownloadTask = mock()
+        whenever(task.id).thenReturn(1)
+        whenever(task.url).thenReturn(url)
+        whenever(task.uri).thenReturn(contentUri)
+        whenever(task.filename).thenReturn("filename")
+        whenever(task.file).thenReturn(File("content-not-a-real-file"))
+
+        // content has data, no info, not dirty ---> completed
+        whenever(cursor.getLong(any())).thenReturn(10L)
+        assertThat(StatusUtil.isCompletedOrUnknown(task)).isEqualTo(COMPLETED)
+
+        // content is empty ---> unknown
+        whenever(cursor.getLong(any())).thenReturn(0L)
+        assertThat(StatusUtil.isCompletedOrUnknown(task)).isEqualTo(UNKNOWN)
+
+        // info exist with same file and offset == length ---> completed
+        whenever(cursor.getLong(any())).thenReturn(10L)
+        val info: BreakpointInfo = mock()
+        whenever(info.file).thenReturn(File("content-not-a-real-file"))
+        whenever(info.totalLength).thenReturn(10L)
+        whenever(info.totalOffset).thenReturn(10L)
+        val store = OkDownload.with().breakpointStore
+        doReturn(info).whenever(store).get(any())
+        assertThat(StatusUtil.isCompletedOrUnknown(task)).isEqualTo(COMPLETED)
     }
 
     @Test

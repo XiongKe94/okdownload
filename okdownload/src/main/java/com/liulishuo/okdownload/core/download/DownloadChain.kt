@@ -117,6 +117,12 @@ class DownloadChain private constructor(
 
     fun flushNoCallbackIncreaseBytes() {
         if (noCallbackIncreaseBytes == 0L) return
+        if (cache.isUserCanceled) {
+            // upstream #125: taskEnd(CANCELED) may already be dispatched, a progress callback
+            // after it would recreate the listener model.
+            noCallbackIncreaseBytes = 0
+            return
+        }
 
         callbackDispatcher.dispatch().fetchProgress(task, blockIndex, noCallbackIncreaseBytes)
         noCallbackIncreaseBytes = 0
@@ -210,6 +216,17 @@ class DownloadChain private constructor(
             start()
         } catch (ignored: IOException) {
             // interrupt.
+        } catch (e: RuntimeException) {
+            // upstream #238 #340: an unexpected RuntimeException must end the task as ERROR
+            // instead of being swallowed by the executor and reported as COMPLETED.
+            Util.w(TAG, "block[$blockIndex] of task[${task.id}] failed with unexpected $e")
+            cache.catchException(IOException(e))
+            // the block may have failed before it got a stream; let the sync thread know it
+            // won't write anymore (same as RetryInterceptor does for IOException).
+            try {
+                outputStream.catchBlockConnectException(blockIndex)
+            } catch (ignored: RuntimeException) {
+            }
         } finally {
             finished.set(true)
             releaseConnectionAsync()

@@ -34,6 +34,7 @@ import com.liulishuo.okdownload.core.cause.ResumeFailedCause
 import com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_CREATED_RANGE_NOT_FROM_0
 import com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_ETAG_CHANGED
 import com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_PRECONDITION_FAILED
+import com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_RANGE_NOT_SUPPORTED
 import com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_RESET_RANGE_NOT_FROM_0
 import com.liulishuo.okdownload.core.connection.DownloadConnection
 import com.liulishuo.okdownload.core.exception.NetworkPolicyException
@@ -125,8 +126,11 @@ class DownloadStrategyTest {
 
         val responseCheck = resumeAvailableResponseCheck()
 
-        whenever(info.getBlock(0)).thenReturn(mock<BlockInfo>())
-        whenever(connected.getResponseCode()).thenReturn(HttpURLConnection.HTTP_OK)
+        // upstream #258: etag change only counts when resuming (currentOffset > 0).
+        val blockInfo: BlockInfo = mock()
+        whenever(blockInfo.currentOffset).thenReturn(100L)
+        whenever(info.getBlock(0)).thenReturn(blockInfo)
+        whenever(connected.getResponseCode()).thenReturn(HttpURLConnection.HTTP_PARTIAL)
         whenever(connected.getResponseHeaderField("Etag")).thenReturn("new-etag")
         whenever(info.etag).thenReturn("old-etag")
 
@@ -188,7 +192,56 @@ class DownloadStrategyTest {
         val blockInfo: BlockInfo = mock()
         whenever(blockInfo.currentOffset).thenReturn(100L)
         whenever(info.getBlock(0)).thenReturn(blockInfo)
-        expectServerCancelled(HttpURLConnection.HTTP_OK, 100L) { responseCheck.inspect() }
+        // upstream #287: 200 on a resumed block means the server ignored Range, so it's a resume
+        // failure (relaunch from beginning) rather than a server-canceled error.
+        expectResumeFailed(RESPONSE_RANGE_NOT_SUPPORTED) { responseCheck.inspect() }
+    }
+
+    @Test
+    fun resumeAvailableResponseCheck_okOnBlockNotStartingAt0() {
+        mockOkDownload()
+        doReturn(Mockito.spy(DownloadStrategy::class.java))
+            .whenever(OkDownload.with()).downloadStrategy
+
+        val responseCheck = resumeAvailableResponseCheck()
+
+        whenever(connected.getResponseCode()).thenReturn(HttpURLConnection.HTTP_OK)
+        // second block of a multi-block breakpoint, nothing downloaded on it yet
+        whenever(info.getBlock(0)).thenReturn(BlockInfo(100L, 100L, 0L))
+        expectResumeFailed(RESPONSE_RANGE_NOT_SUPPORTED) { responseCheck.inspect() }
+    }
+
+    @Test
+    fun getPreconditionFailedCause_okWithProceed() {
+        assertThat(strategy.getPreconditionFailedCause(HttpURLConnection.HTTP_OK, true, info, null))
+            .isEqualTo(RESPONSE_RANGE_NOT_SUPPORTED)
+        assertThat(strategy.getPreconditionFailedCause(HttpURLConnection.HTTP_OK, false, info, null))
+            .isNull()
+        assertThat(
+            strategy.getPreconditionFailedCause(HttpURLConnection.HTTP_PARTIAL, true, info, null)
+        ).isNull()
+    }
+
+    @Test
+    fun getPreconditionFailedCause_etagChangedOnlyWhenProceed() {
+        whenever(info.etag).thenReturn("old-etag")
+
+        // upstream #258: nothing downloaded yet, a new etag is not a resume failure.
+        assertThat(
+            strategy.getPreconditionFailedCause(
+                HttpURLConnection.HTTP_PARTIAL, false, info, "new-etag"
+            )
+        ).isNull()
+        assertThat(
+            strategy.getPreconditionFailedCause(
+                HttpURLConnection.HTTP_PARTIAL, true, info, "new-etag"
+            )
+        ).isEqualTo(RESPONSE_ETAG_CHANGED)
+        assertThat(
+            strategy.getPreconditionFailedCause(
+                HttpURLConnection.HTTP_PARTIAL, true, info, "old-etag"
+            )
+        ).isNull()
     }
 
     private fun expectServerCancelled(responseCode: Int, currentOffset: Long, block: () -> Unit) {

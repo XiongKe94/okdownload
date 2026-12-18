@@ -16,7 +16,10 @@
 
 package com.liulishuo.okdownload
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.annotation.VisibleForTesting
+import com.liulishuo.okdownload.core.Util
 import com.liulishuo.okdownload.core.breakpoint.BreakpointInfo
 import java.io.File
 
@@ -55,27 +58,46 @@ object StatusUtil {
             if (!info.isChunked && info.totalLength <= 0) {
                 return Status.UNKNOWN
             } else if (targetFile != null && targetFile == infoFile &&
-                targetFile.exists() &&
+                isFileExist(task, targetFile) &&
                 info.totalOffset == info.totalLength
             ) {
                 return Status.COMPLETED
-            } else if (filename == null && infoFile != null && infoFile.exists()) {
+            } else if (filename == null && infoFile != null && isFileExist(task, infoFile)) {
                 return Status.IDLE
-            } else if (targetFile != null && targetFile == infoFile && targetFile.exists()) {
+            } else if (targetFile != null && targetFile == infoFile &&
+                isFileExist(task, targetFile)
+            ) {
                 return Status.IDLE
             }
         } else if (store.isOnlyMemoryCache || store.isFileDirty(task.id)) {
             return Status.UNKNOWN
-        } else if (targetFile != null && targetFile.exists()) {
+        } else if (targetFile != null && isFileExist(task, targetFile)) {
             return Status.COMPLETED
         } else {
             filename = store.getResponseFilename(task.url)
-            if (filename != null && File(parentFile, filename).exists()) {
+            if (filename != null && isFileExist(task, File(parentFile, filename))) {
                 return Status.COMPLETED
             }
         }
 
         return Status.UNKNOWN
+    }
+
+    /**
+     * upstream #90: a content:// task has no real [File] behind it, so `File.exists()` is always
+     * `false` there; ask the content resolver for the size instead.
+     */
+    private fun isFileExist(task: DownloadTask, file: File): Boolean {
+        // the uri can be null for mocked tasks, so check the scheme defensively.
+        val uri: Uri? = task.uri
+        if (uri?.scheme != ContentResolver.SCHEME_CONTENT) return file.exists()
+
+        return try {
+            Util.getSizeFromContentUri(uri) > 0
+        } catch (e: Exception) {
+            Util.w("StatusUtil", "can't get size from content uri $uri: $e")
+            false
+        }
     }
 
     fun isCompleted(url: String, parentPath: String, filename: String?): Boolean =

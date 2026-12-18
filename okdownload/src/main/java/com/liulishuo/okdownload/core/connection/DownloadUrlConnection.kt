@@ -131,7 +131,29 @@ open class DownloadUrlConnection : DownloadConnection, DownloadConnection.Connec
         try {
             val inputStream: InputStream? = connection.getInputStream()
             inputStream?.close()
-        } catch (ignored: IOException) {
+        } catch (ignored: Exception) {
+            // upstream #474 #221 #223: getInputStream throws for error responses (IOException)
+            // and on some platforms unchecked exceptions; release() must never throw. The body of
+            // an error response is on the error stream, close it so the connection is released,
+            // otherwise drop the connection.
+            releaseErrorStream()
+        }
+    }
+
+    private fun releaseErrorStream() {
+        val httpConnection = connection as? HttpURLConnection ?: return
+        try {
+            val errorStream = httpConnection.errorStream
+            if (errorStream != null) {
+                errorStream.close()
+                return
+            }
+        } catch (ignored: Exception) {
+        }
+
+        try {
+            httpConnection.disconnect()
+        } catch (ignored: Exception) {
         }
     }
 

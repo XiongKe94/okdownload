@@ -159,6 +159,32 @@ class Listener4AssistTest {
     }
 
     @Test
+    fun fetchProgress_modelWithoutInfo_noNpe() {
+        // upstream #350: a model recovered with a null info has no block offsets yet.
+        val emptyModel = Listener4Assist.Listener4Model(1)
+        whenever(handler.getOrRecoverModel(task, info)).thenReturn(emptyModel)
+
+        assist.fetchProgress(task, 2, 4)
+
+        assertThat(emptyModel.getBlockCurrentOffset(2)).isEqualTo(4L)
+        assertThat(emptyModel.currentOffset).isEqualTo(4L)
+        verify(callback).progressBlock(eq(task), eq(2), eq(4L))
+    }
+
+    @Test
+    fun taskEnd_notHoldingAssistLock() {
+        // upstream #374: user code must not run while holding the assist lock.
+        whenever(handler.removeOrCreate(task, info)).thenReturn(model)
+        var holdsLock: Boolean? = null
+        whenever(callback.taskEnd(eq(task), eq(EndCause.COMPLETED), anyOrNull(), any()))
+            .then { holdsLock = Thread.holdsLock(assist); Unit }
+
+        assist.taskEnd(task, EndCause.COMPLETED, null)
+
+        assertThat(holdsLock).isFalse()
+    }
+
+    @Test
     fun fetchEnd_dispatch() {
         whenever(handler.getOrRecoverModel(task, info)).thenReturn(model)
 

@@ -16,6 +16,7 @@
 
 package com.liulishuo.okdownload.core.breakpoint
 
+import android.database.sqlite.SQLiteFullException
 import androidx.test.core.app.ApplicationProvider
 import com.liulishuo.okdownload.core.exception.SQLiteException
 import org.assertj.core.api.Assertions.assertThat
@@ -24,6 +25,9 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.io.IOException
@@ -179,5 +183,41 @@ class BreakpointSQLiteHelperTest {
         }.isInstanceOf(IOException::class.java).hasMessage("boom")
 
         assertThat(helper.loadToCache()[insertedInfo1.id]).isNotNull()
+    }
+
+    @Test
+    fun writes_wrapRoomSQLException() {
+        // H2: Room throws the unchecked android.database.SQLException (e.g. disk full); callers
+        // only handle IOException, so every write path must convert it to SQLiteException.
+        val dao = mock<BreakpointDao>()
+        val full = SQLiteFullException("database or disk is full")
+        whenever(dao.insertDirty(any())).thenThrow(full)
+        whenever(dao.deleteDirty(any())).thenThrow(full)
+        whenever(dao.upsertResponseFilename(any())).thenThrow(full)
+        whenever(dao.insert(any(), any())).thenThrow(full)
+        whenever(dao.updateBlockOffset(any(), any(), any())).thenThrow(full)
+        whenever(dao.exists(any())).thenReturn(true)
+        whenever(dao.replaceIfExists(any(), any())).thenThrow(full)
+        whenever(dao.remove(any())).thenThrow(full)
+        whenever(dao.deleteBlocks(any())).thenThrow(full)
+        val database = mock<BreakpointDatabase>()
+        whenever(database.breakpointDao()).thenReturn(dao)
+        val failingHelper = BreakpointSQLiteHelper(database)
+
+        val writes: List<() -> Unit> = listOf(
+            { failingHelper.markFileDirty(1) },
+            { failingHelper.markFileClear(1) },
+            { failingHelper.updateFilename("url", "filename") },
+            { failingHelper.insert(insertedInfo1) },
+            { failingHelper.updateBlockIncrease(insertedInfo1, 0, 1) },
+            { failingHelper.updateInfo(insertedInfo1) },
+            { failingHelper.removeInfo(1) },
+            { failingHelper.removeBlock(1) },
+        )
+        for (write in writes) {
+            assertThatThrownBy { write() }
+                .isInstanceOf(SQLiteException::class.java)
+                .hasCause(full)
+        }
     }
 }

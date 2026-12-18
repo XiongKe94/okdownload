@@ -200,12 +200,64 @@ OkDownload.setSingletonInstance(
 
 - `FileDownloadHttpException` 的「响应头」实际是请求头的拷贝。
 - `FileDownloader` 兼容层每建一个连接都会新建一个 `OkHttpClient`，没有复用连接池。
-- `FileDownloadList.remove()` 修改列表时没有加锁，其他方法都加了。
 - `DownloadTaskAdapter` 组装下载任务时只对判空加了锁，组装本身没有加锁。
 
 ---
 
-## 6. 分支清理
+## 6. 原项目 issue 排查与修复
+
+对照原项目 lingochamp/okdownload 的 471 个 issue 和 47 个 PR，逐条检查在当前 Kotlin 代码里是否仍然存在。使用问题、服务器问题、重复反馈和已经修过的不算，剩下 14 个 bug，全部已修复，每条都有对应的单元测试。代码注释里标了原 issue 编号（如 `// upstream #339`），方便追溯。
+
+### 6.1 严重：会导致下载失败、文件损坏或卡住
+
+| # | 问题 | 原 issue / PR | 修复 |
+|---|---|---|---|
+| 1 | 不知道文件大小的资源（chunked）下载失败：文件其实下完了，最后校验时拿已下载大小和 -1 比较而报错；请求头还会写成 `bytes=0--2` | #339 #345 #396 #482 #35，PR #346 | 恢复原作者的修复（本 fork 2020 年曾撤销过）：chunked 时请求头写 `bytes=0-`，最终校验跳过 chunked 分块 |
+| 2 | 下载线程只捕获 IOException，其他异常（如磁盘满时数据库报错）被吞掉，任务以 COMPLETED 结束但文件是坏的；写盘的同步线程遇到非 IO 异常会直接退出，分块线程一直等待，任务卡住、收不到结束回调；任务结束时数据库出错会让 App 崩溃 | #238 #340 #216 #204 #290，以及「卡住」「没有 taskEnd」的一批 | 分块线程和同步线程捕获所有异常，任务以 ERROR 结束并带上真实原因；分块线程的等待改为定时检查，同步线程结束后不再继续等；Room 的数据库异常统一转换成 `SQLiteException`（IOException 的子类），清理阶段失败只记日志 |
+| 3 | 已有断点时，服务器对试探请求返回 200（不支持 Range）或 412（ETag 不匹配），任务每次都以 ERROR 结束，只能手动删断点 | #287 #175 #259 #422 | 视为「无法续传」，丢弃断点从头下载；新增结束原因 `ResumeFailedCause.RESPONSE_RANGE_NOT_SUPPORTED`。404、5xx 仍按失败处理 |
+| 4 | 断点没存进数据库：开始下载约 1.5 秒后第一次存断点，此时如果还没写入数据，会先删掉记录又不重新插入，之后的更新全部落空，App 被杀后无法续传 | #408 #395 #499 | 只要缓存里有这个任务的断点信息，就写入数据库 |
+
+### 6.2 中等
+
+| # | 问题 | 原 issue / PR | 修复 |
+|---|---|---|---|
+| 5 | 引入 sqlite 模块后，`RemitStoreOnSQLite.setRemitToDBDelayMillis()` 每次调用都抛异常 | #500 | `OkDownload.breakpointStore` 和下载调度器共用同一个延迟入库的存储对象 |
+| 6 | `MultiPointOutputStream` 关闭某个分块时，只清理了两个内部表中的一个，之后同步时越界或空指针。从旧版迁移来的多分块断点在续传时会触发 | #415 #432 #448 等，PR #425 #485 | 两个表在同一把锁内一起清理；同步时按快照遍历，I/O 不在锁内进行 |
+| 7 | 并发问题：`FileDownloadList.remove()` 没加锁；`DownloadDispatcher.cancelAll()` 遍历时没加锁，会抛 `ConcurrentModificationException`；`Listener4Assist.taskEnd` 持有锁时调用用户代码，可能死锁；分块列表多线程读写；进度回调里有空指针 | PR #493，#435 #374 #350 #143 | 补上锁；去掉 `taskEnd` 上的锁；分块列表改为 `CopyOnWriteArrayList`；进度和速度相关的取值改为空安全 |
+| 8 | 出异常时文件句柄没有关闭，会泄漏 | #349 #279 | `DownloadUriOutputStream.close()` 保证三层都关闭；创建输出流后初始化失败时先关闭再抛出 |
+| 9 | 取消后还会收到进度回调 | #125 | 用户取消后丢弃剩余的进度回调 |
+| 10 | 文件刚创建、还没标记为「未完成」时 App 被杀，下次会被误判为已完成 | #82 | 先标记「未完成」，再创建文件 |
+| — | 多分块断点续传时，某个不从 0 开始的分块收到 200（整个文件），内容会写进这个分块的位置，导致文件损坏 | 排查时发现 | 改为从头下载 |
+
+### 6.3 轻微
+
+| # | 问题 | 原 issue / PR | 修复 |
+|---|---|---|---|
+| 11 | `DownloadUrlConnection.release()` 只捕获 IOException，其他异常会让 App 崩溃（只影响没用 OkHttp 模块的情况） | #474 #221 #223，PR #455 | 捕获所有异常；出错时关闭错误流，必要时断开连接 |
+| 12 | 兼容层 `FileDownloadMonitor.monitor` 没设置监控时空指针（原版 FileDownloader 返回 null） | #468 | 改为可空类型 `IMonitor?` |
+| 13 | 用 `content://` 下载的任务，`StatusUtil` 永远判断不出「已完成」 | #90 | `content://` 按 Uri 实际大小判断 |
+| 14 | 从头下载时也校验 ETag，碰到每次返回不同 ETag 的服务器会失败；从 0 开始下载时也发送 If-Match | #258 | 只在真正续传（已下载过数据）时校验 ETag、发送 If-Match |
+
+### 6.4 顺带的优化
+
+- 服务器忽略 Range、直接返回 200 时，用 Content-Length 作为文件大小，不再额外发 HEAD 请求，也就不会把文件误判成 chunked。HEAD 请求只有返回 2xx 时才采用它的 Content-Length。
+- `DownloadDispatcher.setMaxParallelRunningCount()` 调大并行数后，排队中的任务立即开始。
+
+### 6.5 行为变化（升级时注意）
+
+- 已有断点但服务器不支持续传时，以前是报错，现在会从头重新下载，所以会多耗一些流量。
+- `OkDownload.with().breakpointStore` 现在是延迟入库的包装对象：调用 `remove(id)` 时内存缓存立即清除，数据库里的记录异步删除。
+- `FileDownloadMonitor.monitor` 的类型从 `IMonitor` 变为 `IMonitor?`。
+- 新增枚举值 `ResumeFailedCause.RESPONSE_RANGE_NOT_SUPPORTED`，加在末尾，已有值的序号不变。
+
+### 6.6 没有修的
+
+- 不建议合并的 PR：#344 可能让已下载大小重复计算；#472 原样会把文件大小算成 1（第 6.4 节用了正确的做法）。
+- 使用问题、服务器问题、功能需求、已经修过的、以及只在多连接分块下载时出现的问题（本 fork 每个任务固定单连接）没有处理。
+
+---
+
+## 7. 分支清理
 
 - 本 fork 的旧分支（`fix/143`、`fix/304`、`fix/318`、`fix/345`、`fix/proguard`、`fix/kotlin_doc`、`feat/kotlin`、`feat/filedownloader_base_on_1.7.7`、`chore/upgrade`、`chore/upgrade_configuration`、`branch`）早已全部合入 `master`。`feature/travis-codecov` 只有 Travis 配置，已经不用。这些分支都已从远程删除。
 - 原作者上游仓库 `master` 比本 fork 多两个提交：
@@ -214,7 +266,7 @@ OkDownload.setSingletonInstance(
 
 ---
 
-## 7. 验证
+## 8. 验证
 
 以下命令全部通过：
 
@@ -222,7 +274,7 @@ OkDownload.setSingletonInstance(
 ./gradlew test assembleDebug :sample:assembleRelease publishToMavenLocal
 ```
 
-- 单元测试：核心 481、sqlite 60、okhttp 14、filedownloader 55、ktx 47，全部通过。
+- 单元测试：核心 518、sqlite 66、okhttp 14、filedownloader 58、ktx 47，共 703 个，全部通过。第 6 节的修复新增了 46 个测试。
 - `sample` 的 release 包开启了 R8 混淆，可以正常打包，反射入口也被保留。
 - `publishToMavenLocal` 只发布到本机的 `~/.m2`，没有上传到远程仓库。
 

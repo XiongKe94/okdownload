@@ -120,8 +120,9 @@ class HeaderInterceptorTest {
         customHeader["header2"] = arrayListOf("header2-value")
 
         val chain = mockDownloadChain()
+        // resuming (currentOffset > 0), so If-Match is sent.
         whenever(chain.info.getBlock(0))
-            .thenReturn(BlockInfo(0, 10, 0))
+            .thenReturn(BlockInfo(0, 10, 5))
         val connection = chain.getConnectionOrCreate()
         val connected = chain.processConnect()
         val info = chain.info
@@ -146,7 +147,7 @@ class HeaderInterceptorTest {
         assertThat(valueCaptor.allValues)
             .containsExactlyInAnyOrder(
                 "header1-value1", "header1-value2", "header2-value",
-                "bytes=0-9", "etag1", "OkDownload/" + BuildConfig.VERSION_NAME
+                "bytes=5-9", "etag1", "OkDownload/" + BuildConfig.VERSION_NAME
             )
 
         verify(OkDownload.with().downloadStrategy)
@@ -202,5 +203,44 @@ class HeaderInterceptorTest {
                 "header1-value1", "header1-value2", "header2-value",
                 "bytes=0-9"
             )
+    }
+
+    @Test
+    fun interceptConnect_chunkResourceRange() {
+        val chain = mockDownloadChain()
+        val connection = chain.getConnectionOrCreate()
+        val info = chain.info
+
+        whenever(info.isChunked).thenReturn(true)
+        whenever(info.blockCount).thenReturn(1)
+        whenever(info.getBlock(0)).thenReturn(BlockInfo(0, CHUNKED_CONTENT_LENGTH))
+
+        interceptor.interceptConnect(chain)
+
+        val nameCaptor = argumentCaptor<String>()
+        val valueCaptor = argumentCaptor<String>()
+        verify(connection, times(2)).addHeader(nameCaptor.capture(), valueCaptor.capture())
+
+        assertThat(nameCaptor.allValues).containsExactlyInAnyOrder(RANGE, USER_AGENT)
+        assertThat(valueCaptor.allValues)
+            .containsExactlyInAnyOrder("bytes=0-", "OkDownload/" + BuildConfig.VERSION_NAME)
+    }
+
+    @Test
+    fun interceptConnect_noIfMatchWhenNotResuming() {
+        val chain = mockDownloadChain()
+        val connection = chain.getConnectionOrCreate()
+        val info = chain.info
+        whenever(info.getBlock(0)).thenReturn(BlockInfo(0, 10, 0))
+        whenever(info.etag).thenReturn("etag1")
+
+        interceptor.interceptConnect(chain)
+
+        val nameCaptor = argumentCaptor<String>()
+        val valueCaptor = argumentCaptor<String>()
+        verify(connection, times(2)).addHeader(nameCaptor.capture(), valueCaptor.capture())
+        assertThat(nameCaptor.allValues).containsExactlyInAnyOrder(RANGE, USER_AGENT)
+        assertThat(valueCaptor.allValues)
+            .containsExactlyInAnyOrder("bytes=0-9", "OkDownload/" + BuildConfig.VERSION_NAME)
     }
 }

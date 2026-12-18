@@ -258,9 +258,19 @@ class DownloadCall internal constructor(
             isFinishing = true
         }
 
-        store.onTaskEnd(task.id, cause, realCause)
+        // upstream #216 #204: a store failure here runs on the pool thread and would crash the
+        // app, and would also skip the taskEnd callback below.
+        try {
+            store.onTaskEnd(task.id, cause, realCause)
+        } catch (e: Exception) {
+            Util.w(TAG, "store.onTaskEnd failed for task[" + task.id + "]: " + e)
+        }
         if (cause == EndCause.COMPLETED) {
-            store.markFileClear(task.id)
+            try {
+                store.markFileClear(task.id)
+            } catch (e: Exception) {
+                Util.w(TAG, "store.markFileClear failed for task[" + task.id + "]: " + e)
+            }
             OkDownload.with().processFileStrategy
                 .completeProcessStream(cache.outputStream, task)
         }
@@ -332,7 +342,11 @@ class DownloadCall internal constructor(
                     try {
                         future.get()
                     } catch (ignore: CancellationException) {
-                    } catch (ignore: ExecutionException) {
+                    } catch (e: ExecutionException) {
+                        // DownloadChain handles IOException/RuntimeException itself, so this is
+                        // an Error thrown on the block thread: don't let it end as COMPLETED.
+                        val cause = e.cause ?: e
+                        cache?.catchException(cause as? IOException ?: IOException(cause))
                     }
                 }
             }

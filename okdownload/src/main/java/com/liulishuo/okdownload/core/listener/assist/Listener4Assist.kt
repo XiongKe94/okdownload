@@ -53,7 +53,8 @@ class Listener4Assist<T : Listener4Assist.Listener4Model> : ListenerAssist {
     fun fetchProgress(task: DownloadTask, blockIndex: Int, increaseBytes: Long) {
         val model: Listener4Model = modelHandler.getOrRecoverModel(task, task.info) ?: return
 
-        val blockCurrentOffset = model.blockCurrentOffsetMap.get(blockIndex) + increaseBytes
+        // upstream #350: the block may be missing from the map (e.g. model recovered without info).
+        val blockCurrentOffset = model.getBlockCurrentOffset(blockIndex) + increaseBytes
         model.blockCurrentOffsetMap.put(blockIndex, blockCurrentOffset)
         model.currentOffset += increaseBytes
 
@@ -82,7 +83,9 @@ class Listener4Assist<T : Listener4Assist.Listener4Model> : ListenerAssist {
         callback?.blockEnd(task, blockIndex, model.info!!.getBlock(blockIndex))
     }
 
-    @Synchronized
+    // Not synchronized on purpose (upstream #374): the dispatcher calls taskEnd while holding its
+    // own lock, so holding this lock while calling user code could deadlock. The model handler is
+    // synchronized internally.
     fun taskEnd(task: DownloadTask, cause: EndCause, realCause: Exception?) {
         val model: Listener4Model = modelHandler.removeOrCreate(task, task.info)
         val assistExtend = assistExtend
@@ -114,9 +117,9 @@ class Listener4Assist<T : Listener4Assist.Listener4Model> : ListenerAssist {
 
         @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
         @set:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-        lateinit var blockCurrentOffsetMap: SparseArray<Long>
+        var blockCurrentOffsetMap: SparseArray<Long> = SparseArray()
 
-        fun getBlockCurrentOffset(blockIndex: Int): Long = blockCurrentOffsetMap.get(blockIndex)
+        fun getBlockCurrentOffset(blockIndex: Int): Long = blockCurrentOffsetMap.get(blockIndex, 0L)
 
         fun cloneBlockCurrentOffsetMap(): SparseArray<Long> = blockCurrentOffsetMap.clone()
 

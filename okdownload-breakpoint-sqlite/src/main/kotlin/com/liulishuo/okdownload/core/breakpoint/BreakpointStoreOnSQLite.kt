@@ -77,12 +77,17 @@ open class BreakpointStoreOnSQLite internal constructor(
     override fun onTaskEnd(id: Int, cause: EndCause, exception: Exception?) {
         onCache.onTaskEnd(id, cause, exception)
         if (cause == EndCause.COMPLETED) {
-            helper.removeInfo(id)
+            removeInfoQuietly(id)
         }
     }
 
     override fun getAfterCompleted(id: Int): BreakpointInfo? = null
 
+    /**
+     * @throws com.liulishuo.okdownload.core.exception.SQLiteException if the dirty mark can't be
+     * persisted; it's thrown on the download chain where an [IOException] fails the task.
+     */
+    @Throws(IOException::class)
     override fun markFileDirty(id: Int): Boolean {
         if (onCache.markFileDirty(id)) {
             helper.markFileDirty(id)
@@ -93,7 +98,13 @@ open class BreakpointStoreOnSQLite internal constructor(
 
     override fun markFileClear(id: Int): Boolean {
         if (onCache.markFileClear(id)) {
-            helper.markFileClear(id)
+            // best effort: called once the task has completed, nobody up the stack handles an
+            // IOException here. A stale dirty mark only makes the next run download again.
+            try {
+                helper.markFileClear(id)
+            } catch (e: IOException) {
+                Util.w(TAG, "mark file clear $id to database failed: $e")
+            }
             return true
         }
         return false
@@ -101,7 +112,17 @@ open class BreakpointStoreOnSQLite internal constructor(
 
     override fun remove(id: Int) {
         onCache.remove(id)
-        helper.removeInfo(id)
+        removeInfoQuietly(id)
+    }
+
+    // Cleanup paths (task end, remove) aren't allowed to throw IOException, so a database failure
+    // is only logged; the stale row is overwritten by the next insert of the same id.
+    private fun removeInfoQuietly(id: Int) {
+        try {
+            helper.removeInfo(id)
+        } catch (e: IOException) {
+            Util.w(TAG, "remove info $id from database failed: $e")
+        }
     }
 
     override fun findOrCreateId(task: DownloadTask): Int = onCache.findOrCreateId(task)

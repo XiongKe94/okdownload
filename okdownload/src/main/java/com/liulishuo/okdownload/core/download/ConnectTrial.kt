@@ -102,6 +102,12 @@ class ConnectTrial(
             responseCode = connected.getResponseCode()
             isAcceptRange = isAcceptRange(connected)
             instanceLength = findInstanceLength(connected)
+            if (instanceLength == CHUNKED_CONTENT_LENGTH && responseCode == HttpURLConnection.HTTP_OK) {
+                // The server ignored `Range: bytes=0-0` and answered the whole resource, so its
+                // Content-Length is the instance length; no need for the HEAD fallback, which
+                // may be unsupported and otherwise wrongly turn this into a chunked task.
+                instanceLength = findInstanceLengthFromFullResponse(connected)
+            }
             responseEtag = findEtag(connected)
             responseFilename = findFilename(connected)
             val responseHeader = connected.responseHeaderFields ?: HashMap()
@@ -189,9 +195,19 @@ class ConnectTrial(
                 connectedForContentLength.responseHeaderFields ?: HashMap()
             )
 
-            instanceLength = Util.parseContentLength(
-                connectedForContentLength.getResponseHeaderField(CONTENT_LENGTH)
-            )
+            val headResponseCode = connectedForContentLength.getResponseCode()
+            if (headResponseCode in 200..299) {
+                instanceLength = Util.parseContentLength(
+                    connectedForContentLength.getResponseHeaderField(CONTENT_LENGTH)
+                )
+            } else {
+                // the Content-Length of an error response (e.g. 405 for HEAD) describes the
+                // error body, not the resource.
+                Util.w(
+                    TAG, "task[" + task.id + "] HEAD trial responded " + headResponseCode +
+                        ", ignore its Content-Length"
+                )
+            }
         } finally {
             connection.release()
         }
@@ -280,6 +296,20 @@ class ConnectTrial(
             }
 
             return CHUNKED_CONTENT_LENGTH
+        }
+
+        // Only for a 200 response without Content-Range: the Content-Length is the full length.
+        private fun findInstanceLengthFromFullResponse(connected: DownloadConnection.Connected): Long {
+            if (!connected.getResponseHeaderField(CONTENT_RANGE).isNullOrEmpty()) {
+                return CHUNKED_CONTENT_LENGTH
+            }
+            if (parseTransferEncoding(connected.getResponseHeaderField(TRANSFER_ENCODING))) {
+                return CHUNKED_CONTENT_LENGTH
+            }
+            val contentLength = Util.parseContentLength(
+                connected.getResponseHeaderField(CONTENT_LENGTH)
+            )
+            return if (contentLength > 0) contentLength else CHUNKED_CONTENT_LENGTH
         }
 
         private fun parseTransferEncoding(transferEncoding: String?): Boolean =

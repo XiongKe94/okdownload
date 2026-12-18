@@ -18,4 +18,4 @@ package com.liulishuo.okdownload.core.exception
 
 import java.io.IOException
 
-class SQLiteException(message: String) : IOException(message)
+class SQLiteException @JvmOverloads constructor(message: String, cause: Throwable? = null) : IOException(message, cause)

@@ -294,6 +294,7 @@ class ConnectTrialTest {
         val connected: DownloadConnection.Connected = mock()
         whenever(connection.execute()).thenReturn(connected)
 
+        whenever(connected.getResponseCode()).thenReturn(HttpURLConnection.HTTP_OK)
         whenever(connected.getResponseHeaderField(CONTENT_LENGTH)).thenReturn("10")
 
         val callbackDispatcher = OkDownload.with().callbackDispatcher
@@ -306,6 +307,47 @@ class ConnectTrialTest {
         verify(listener).connectTrialStart(eq(task), any())
         verify(listener).connectTrialEnd(eq(task), any(), any())
         assertThat(connectTrial.instanceLength).isEqualTo(10L)
+    }
+
+    @Test
+    fun trialHeadMethodForInstanceLength_non2xx_ignoreContentLength() {
+        val factory = OkDownload.with().connectionFactory
+        val connection: DownloadConnection = mock()
+        whenever(factory.create(any())).thenReturn(connection)
+        val connected: DownloadConnection.Connected = mock()
+        whenever(connection.execute()).thenReturn(connected)
+        whenever(connected.getResponseCode()).thenReturn(HttpURLConnection.HTTP_BAD_METHOD)
+        // the length of the error body
+        whenever(connected.getResponseHeaderField(CONTENT_LENGTH)).thenReturn("10")
+
+        connectTrial.trialHeadMethodForInstanceLength()
+
+        assertThat(connectTrial.instanceLength).isNotEqualTo(10L)
+        verify(connection).release()
+    }
+
+    @Test
+    fun executeTrial_200WithoutContentRange_useContentLength() {
+        whenever(connected.getResponseCode()).thenReturn(HttpURLConnection.HTTP_OK)
+        whenever(connected.getResponseHeaderField(CONTENT_RANGE)).thenReturn(null)
+        whenever(connected.getResponseHeaderField(CONTENT_LENGTH)).thenReturn("100")
+
+        connectTrial.executeTrial()
+
+        assertThat(connectTrial.instanceLength).isEqualTo(100L)
+        assertThat(connectTrial.isChunked).isFalse()
+        verify(connectTrial, never()).trialHeadMethodForInstanceLength()
+    }
+
+    @Test
+    fun executeTrial_200Chunked_stayChunked() {
+        whenever(connected.getResponseCode()).thenReturn(HttpURLConnection.HTTP_OK)
+        whenever(connected.getResponseHeaderField(TRANSFER_ENCODING)).thenReturn(VALUE_CHUNKED)
+
+        connectTrial.executeTrial()
+
+        assertThat(connectTrial.isChunked).isTrue()
+        verify(connectTrial, never()).trialHeadMethodForInstanceLength()
     }
 
     @Test

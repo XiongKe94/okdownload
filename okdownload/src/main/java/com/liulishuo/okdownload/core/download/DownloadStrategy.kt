@@ -252,6 +252,13 @@ open class DownloadStrategy {
             val code = connected.getResponseCode()
             val newEtag = connected.getResponseHeaderField(ETAG)
 
+            // A 200 answers a range request with the whole file. For a block that doesn't start at
+            // byte 0 (e.g. a multi-block breakpoint migrated from 1.x) writing it into this block's
+            // range would corrupt the file, so restart from the beginning instead.
+            if (code == HttpURLConnection.HTTP_OK && blockInfo.rangeLeft > 0L) {
+                throw ResumeFailedException(ResumeFailedCause.RESPONSE_RANGE_NOT_SUPPORTED)
+            }
+
             val resumeFailedCause = OkDownload.with().downloadStrategy
                 .getPreconditionFailedCause(code, blockInfo.currentOffset != 0L, info, newEtag)
             if (resumeFailedCause != null) {
@@ -279,7 +286,11 @@ open class DownloadStrategy {
             return ResumeFailedCause.RESPONSE_PRECONDITION_FAILED
         }
 
-        if (!Util.isEmpty(localEtag) && !Util.isEmpty(responseEtag) && responseEtag != localEtag) {
+        // upstream #258: an etag change only matters when there is local data to resume, a
+        // fresh download (nothing proceeded yet) just adopts the new etag.
+        if (isAlreadyProceed && !Util.isEmpty(localEtag) && !Util.isEmpty(responseEtag) &&
+            responseEtag != localEtag
+        ) {
             // etag changed.
             // also etag changed is relate to HTTP_PRECON_FAILED
             return ResumeFailedCause.RESPONSE_ETAG_CHANGED
@@ -297,6 +308,12 @@ open class DownloadStrategy {
 
         if (responseCode == HttpURLConnection.HTTP_RESET && isAlreadyProceed) {
             return ResumeFailedCause.RESPONSE_RESET_RANGE_NOT_FROM_0
+        }
+
+        if (responseCode == HttpURLConnection.HTTP_OK && isAlreadyProceed) {
+            // upstream #287 #175: the server ignored the Range header, so the breakpoint can't be
+            // resumed; restart from the beginning instead of failing as server-canceled forever.
+            return ResumeFailedCause.RESPONSE_RANGE_NOT_SUPPORTED
         }
 
         return null

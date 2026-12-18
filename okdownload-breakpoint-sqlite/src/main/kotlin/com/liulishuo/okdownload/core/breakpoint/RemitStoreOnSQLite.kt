@@ -18,6 +18,7 @@ package com.liulishuo.okdownload.core.breakpoint
 
 import com.liulishuo.okdownload.DownloadTask
 import com.liulishuo.okdownload.OkDownload
+import com.liulishuo.okdownload.core.Util
 import com.liulishuo.okdownload.core.cause.EndCause
 import java.io.IOException
 
@@ -94,6 +95,7 @@ class RemitStoreOnSQLite : RemitSyncExecutor.RemitAgent, DownloadStore {
 
     override fun getAfterCompleted(id: Int): BreakpointInfo? = null
 
+    @Throws(IOException::class)
     override fun markFileDirty(id: Int): Boolean = onSQLiteWrapper.markFileDirty(id)
 
     override fun markFileClear(id: Int): Boolean = onSQLiteWrapper.markFileClear(id)
@@ -132,18 +134,28 @@ class RemitStoreOnSQLite : RemitSyncExecutor.RemitAgent, DownloadStore {
         sqLiteHelper.runInTransaction {
             sqLiteHelper.removeInfo(id)
 
-            val info = sqliteCache[id]
-            if (info == null || info.filename == null || info.totalOffset <= 0) return@runInTransaction
+            // Insert whenever there is an info: the executor marks the id as free to the database
+            // right after this, and from then on only row updates are issued. Skipping the insert
+            // for a not-yet-named or not-yet-written breakpoint left no row to update, so the
+            // breakpoint was never persisted (upstream #408 #395 #499).
+            val info = sqliteCache[id] ?: return@runInTransaction
 
             sqLiteHelper.insert(info)
         }
     }
 
     override fun removeInfo(id: Int) {
-        sqLiteHelper.removeInfo(id)
+        // runs on the remit handler thread: an exception escaping here would crash the app.
+        try {
+            sqLiteHelper.removeInfo(id)
+        } catch (e: IOException) {
+            Util.w(TAG, "remove info $id from database failed: $e")
+        }
     }
 
     companion object {
+        private const val TAG = "RemitStoreOnSQLite"
+
         /**
          * Set the delay before the breakpoint of a running task is synced to the database.
          *

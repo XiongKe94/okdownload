@@ -82,6 +82,7 @@ class MultiPointOutputStream internal constructor(
     private var path: String? = null
 
     @VisibleForTesting
+    @Volatile
     var syncException: IOException? = null
 
     @VisibleForTesting
@@ -208,7 +209,9 @@ class MultiPointOutputStream internal constructor(
         if (syncFuture == null || syncFuture.isDone) return
 
         if (!isNoMoreStream) {
-            parkedRunBlockThreadMap.put(blockIndex, Thread.currentThread())
+            synchronized(parkedRunBlockThreadMap) {
+                parkedRunBlockThreadMap.put(blockIndex, Thread.currentThread())
+            }
         }
 
         if (runSyncThread != null) {
@@ -233,9 +236,19 @@ class MultiPointOutputStream internal constructor(
             } catch (ignored: ExecutionException) {
             }
         } else {
-            parkThread()
+            // Wait until the sync thread releases this block. Re-checked after every (timed) park,
+            // so a sync thread that finished or died between the isDone check above and here
+            // can't leave this block thread parked forever (upstream "stuck task" reports).
+            while (isBlockThreadParked(blockIndex) && !syncFuture.isDone) {
+                parkThread()
+            }
         }
     }
+
+    private fun isBlockThreadParked(blockIndex: Int): Boolean =
+        synchronized(parkedRunBlockThreadMap) {
+            parkedRunBlockThreadMap.get(blockIndex) === Thread.currentThread()
+        }
 
     // convenient for test
     @VisibleForTesting
@@ -244,6 +257,8 @@ class MultiPointOutputStream internal constructor(
     @Throws(IOException::class)
     fun inspectComplete(blockIndex: Int) {
         val blockInfo = info.getBlock(blockIndex)
+        // upstream #339 #345: a chunked block has no expected length to compare with.
+        if (blockInfo.contentLength == Util.CHUNKED_CONTENT_LENGTH) return
         if (!Util.isCorrectFull(blockInfo.currentOffset, blockInfo.contentLength)) {
             throw IOException(
                 "The current offset on block-info isn't update correct, " +
@@ -273,7 +288,14 @@ class MultiPointOutputStream internal constructor(
         val outputStream = outputStreamMap.get(blockIndex)
         if (outputStream != null) {
             outputStream.close()
-            outputStreamMap.remove(blockIndex)
+            // upstream #415: keep outputStreamMap and noSyncLengthMap consistent.
+            synchronized(noSyncLengthMap) {
+                outputStreamMap.remove(blockIndex)
+                val noSyncLength = noSyncLengthMap.get(blockIndex)
+                noSyncLengthMap.remove(blockIndex)
+                // what is left can't be flushed through this stream anymore.
+                if (noSyncLength != null) allNoSyncLength.addAndGet(-noSyncLength.get())
+            }
             Util.d(TAG, "OutputStream close task[" + task.id + "] block[" + blockIndex + "]")
         }
     }
@@ -286,7 +308,8 @@ class MultiPointOutputStream internal constructor(
 
     @VisibleForTesting
     fun parkThread() {
-        LockSupport.park()
+        // timed: the caller re-checks its wake-up condition, see ensureSync
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(PARK_CHECK_INTERVAL_MILLIS))
     }
 
     // convenient for test
@@ -363,13 +386,28 @@ class MultiPointOutputStream internal constructor(
     fun runSyncDelayException() {
         try {
             runSync()
-        } catch (e: IOException) {
-            syncException = e
+        } catch (e: Exception) {
+            // upstream #238 #340: a RuntimeException (e.g. from the store) used to kill the sync
+            // thread silently, leaving block threads parked in ensureSync forever.
+            syncException = e as? IOException ?: IOException(e)
             Util.w(
                 TAG, "Sync to breakpoint-store for task[" + task.id + "] " +
                     "failed with cause: " + e
             )
+        } finally {
+            // never leave a block thread parked once the sync thread is gone.
+            unparkAllParkedRunBlockThreads()
         }
+    }
+
+    private fun unparkAllParkedRunBlockThreads() {
+        val parkedThreads = synchronized(parkedRunBlockThreadMap) {
+            val threads = (0 until parkedRunBlockThreadMap.size())
+                .mapNotNull { parkedRunBlockThreadMap.valueAt(it) }
+            parkedRunBlockThreadMap.clear()
+            threads
+        }
+        parkedThreads.forEach { unparkThread(it) }
     }
 
     @VisibleForTesting
@@ -402,18 +440,15 @@ class MultiPointOutputStream internal constructor(
                 }
 
                 for (blockIndex in state.newNoMoreStreamBlockList) {
-                    val parkedThread = parkedRunBlockThreadMap.get(blockIndex)
-                    parkedRunBlockThreadMap.remove(blockIndex)
+                    val parkedThread = synchronized(parkedRunBlockThreadMap) {
+                        parkedRunBlockThreadMap.get(blockIndex)
+                            .also { parkedRunBlockThreadMap.remove(blockIndex) }
+                    }
                     if (parkedThread != null) unparkThread(parkedThread)
                 }
 
                 if (state.isNoMoreStream) {
-                    val size = parkedRunBlockThreadMap.size()
-                    for (i in 0 until size) {
-                        val parkedThread = parkedRunBlockThreadMap.valueAt(i)
-                        if (parkedThread != null) unparkThread(parkedThread)
-                    }
-                    parkedRunBlockThreadMap.clear()
+                    unparkAllParkedRunBlockThreads()
                     break
                 } else {
                     continue
@@ -456,24 +491,30 @@ class MultiPointOutputStream internal constructor(
     @Throws(IOException::class)
     fun flushProcess() {
         var success: Boolean
-        val size: Int
+        // upstream #415: snapshot under the lock (keys of noSyncLengthMap may differ from the
+        // index order of outputStreamMap), but don't hold the lock during the flush I/O.
+        val blockIndexes: IntArray
+        val noSyncLengths: Array<AtomicLong>
+        val streams: Array<DownloadOutputStream?>
         synchronized(noSyncLengthMap) {
-            // make sure the length of noSyncLengthMap is equal to outputStreamMap
-            size = noSyncLengthMap.size()
+            val size = noSyncLengthMap.size()
+            blockIndexes = IntArray(size) { noSyncLengthMap.keyAt(it) }
+            noSyncLengths = Array(size) { noSyncLengthMap.valueAt(it) }
+            streams = Array(size) { outputStreamMap.get(blockIndexes[it]) }
         }
 
-        val increaseLengthMap = SparseArray<Long>(size)
+        val increaseLengthMap = SparseArray<Long>(blockIndexes.size)
 
         try {
-            for (i in 0 until size) {
-                val blockIndex = outputStreamMap.keyAt(i)
+            for (i in blockIndexes.indices) {
+                val blockIndex = blockIndexes[i]
+                val outputStream = streams[i] ?: continue
                 // because we get no sync length value before flush and sync,
                 // so the length only possible less than or equal to the real persist
                 // length.
-                val noSyncLength = noSyncLengthMap.get(blockIndex).get()
+                val noSyncLength = noSyncLengths[i].get()
                 if (noSyncLength > 0) {
                     increaseLengthMap.put(blockIndex, noSyncLength)
-                    val outputStream = outputStreamMap.get(blockIndex)
                     outputStream.flushAndSync()
                 }
             }
@@ -490,8 +531,15 @@ class MultiPointOutputStream internal constructor(
                 val blockIndex = increaseLengthMap.keyAt(i)
                 val noSyncLength = increaseLengthMap.valueAt(i)
                 store.onSyncToFilesystemSuccess(info, blockIndex, noSyncLength)
-                allIncreaseLength += noSyncLength
-                noSyncLengthMap.get(blockIndex).addAndGet(-noSyncLength)
+                synchronized(noSyncLengthMap) {
+                    // if the block was closed meanwhile, close() already took its no-sync
+                    // length out of allNoSyncLength.
+                    val noSyncLengthOfBlock = noSyncLengthMap.get(blockIndex)
+                    if (noSyncLengthOfBlock != null) {
+                        noSyncLengthOfBlock.addAndGet(-noSyncLength)
+                        allIncreaseLength += noSyncLength
+                    }
+                }
                 Util.d(
                     TAG, "OutputStream sync success (" + task.id + ") " +
                         "block(" + blockIndex + ") " + " syncLength(" + noSyncLength + ")" +
@@ -514,6 +562,12 @@ class MultiPointOutputStream internal constructor(
         var outputStream = outputStreamMap.get(blockIndex)
 
         if (outputStream == null) {
+            // upstream #82: mark dirty before the file is created/opened, otherwise a process
+            // killed right after creating the file leaves a clean breakpoint with a broken file.
+            if (firstOutputStream) {
+                store.markFileDirty(task.id)
+            }
+
             val uri: Uri
             val isFileScheme = Util.isUriFileScheme(task.uri)
             if (isFileScheme) {
@@ -533,49 +587,56 @@ class MultiPointOutputStream internal constructor(
                 uri = task.uri
             }
 
-            outputStream = OkDownload.with().outputStreamFactory.create(
+            val newOutputStream = OkDownload.with().outputStreamFactory.create(
                 OkDownload.with().context,
                 uri,
                 flushBufferSize
             )
-            if (supportSeek) {
-                val seekPoint = info.getBlock(blockIndex).rangeLeft
-                if (seekPoint > 0) {
-                    // seek to target point
-                    outputStream.seek(seekPoint)
-                    Util.d(
-                        TAG, "Create output stream write from (" + task.id +
-                            ") block(" + blockIndex + ") " + seekPoint
-                    )
-                }
-            }
-
-            if (firstOutputStream) {
-                store.markFileDirty(task.id)
-            }
-
-            if (!info.isChunked && firstOutputStream && isPreAllocateLength) {
-                // pre allocate length
-                val totalLength = info.totalLength
-                if (isFileScheme) {
-                    val file = task.file!!
-                    val requireSpace = totalLength - file.length()
-                    if (requireSpace > 0) {
-                        inspectFreeSpace(StatFs(file.absolutePath), requireSpace)
-                        outputStream.setLength(totalLength)
+            try {
+                if (supportSeek) {
+                    val seekPoint = info.getBlock(blockIndex).rangeLeft
+                    if (seekPoint > 0) {
+                        // seek to target point
+                        newOutputStream.seek(seekPoint)
+                        Util.d(
+                            TAG, "Create output stream write from (" + task.id +
+                                ") block(" + blockIndex + ") " + seekPoint
+                        )
                     }
-                } else {
-                    outputStream.setLength(totalLength)
                 }
+
+                if (!info.isChunked && firstOutputStream && isPreAllocateLength) {
+                    // pre allocate length
+                    val totalLength = info.totalLength
+                    if (isFileScheme) {
+                        val file = task.file!!
+                        val requireSpace = totalLength - file.length()
+                        if (requireSpace > 0) {
+                            inspectFreeSpace(StatFs(file.absolutePath), requireSpace)
+                            newOutputStream.setLength(totalLength)
+                        }
+                    } else {
+                        newOutputStream.setLength(totalLength)
+                    }
+                }
+            } catch (t: Throwable) {
+                // upstream #349 #279: the stream isn't tracked yet, close it or the fd leaks.
+                try {
+                    newOutputStream.close()
+                } catch (closeError: IOException) {
+                    Util.w(TAG, "close output stream failed after create failed: $closeError")
+                }
+                throw t
             }
 
             synchronized(noSyncLengthMap) {
                 // make sure the length of noSyncLengthMap is equal to outputStreamMap
-                outputStreamMap.put(blockIndex, outputStream)
+                outputStreamMap.put(blockIndex, newOutputStream)
                 noSyncLengthMap.put(blockIndex, AtomicLong())
             }
 
             firstOutputStream = false
+            outputStream = newOutputStream
         }
 
         return outputStream
@@ -596,6 +657,8 @@ class MultiPointOutputStream internal constructor(
 
     private companion object {
         private const val TAG = "MultiPointOutputStream"
+        /** Upper bound of one wait in [parkThread]; the waiter re-checks its condition after it. */
+        private const val PARK_CHECK_INTERVAL_MILLIS = 1_000L
         private val FILE_IO_EXECUTOR: ExecutorService = ThreadPoolExecutor(
             0,
             Int.MAX_VALUE,

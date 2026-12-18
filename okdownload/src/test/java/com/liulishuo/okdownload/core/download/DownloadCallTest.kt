@@ -41,6 +41,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -52,6 +53,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Future
 
 @RunWith(RobolectricTestRunner::class)
@@ -362,6 +364,47 @@ class DownloadCallTest {
         call.execute()
         verify(listener, times(2)).taskEnd(task, EndCause.ERROR, iOException)
         verify(cache, times(5)).redirectLocation = anyOrNull()
+    }
+
+    @Test
+    fun execute_finish_storeThrowsOnTaskEnd() {
+        setupFileStrategy()
+
+        val dispatcher = OkDownload.with().callbackDispatcher
+        val cache: DownloadCache = mock()
+        val listener: DownloadListener = mock()
+
+        doNothing().whenever(call).start(eq(cache), eq(info))
+        doReturn(mockRemoteCheck()).whenever(call).createRemoteCheck(eq(info))
+        doReturn(mock<BreakpointLocalCheck>()).whenever(call).createLocalCheck(eq(info), any())
+        doReturn(listener).whenever(dispatcher).dispatch()
+        doReturn(cache).whenever(call).createCache(eq(info))
+        whenever(cache.outputStream).thenReturn(mock<MultiPointOutputStream>())
+        doThrow(IllegalStateException("db closed")).whenever(store)
+            .onTaskEnd(any(), any(), anyOrNull())
+        doThrow(IllegalStateException("db closed")).whenever(store).markFileClear(any())
+
+        // must not crash the pool thread, and must still deliver taskEnd.
+        call.execute()
+
+        verify(listener).taskEnd(eq(task), eq(EndCause.COMPLETED), anyOrNull())
+    }
+
+    @Test
+    fun startBlocks_executionException() {
+        val cache: DownloadCache = mock()
+        call.cache = cache
+        val future: Future<*> = mock()
+        whenever(future.isDone).thenReturn(false)
+        val error = OutOfMemoryError()
+        whenever(future.get()).thenThrow(ExecutionException(error))
+        doReturn(future).whenever(call).submitChain(any())
+
+        call.startBlocks(listOf(mock()))
+
+        val captor = argumentCaptor<IOException>()
+        verify(cache).catchException(captor.capture())
+        assertThat(captor.firstValue.cause).isEqualTo(error)
     }
 
     @Test

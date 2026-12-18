@@ -21,6 +21,7 @@ import com.liulishuo.okdownload.DownloadTask
 import com.liulishuo.okdownload.core.Util
 import com.liulishuo.okdownload.core.download.DownloadStrategy
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 class BreakpointInfo {
     val id: Int
@@ -31,6 +32,7 @@ class BreakpointInfo {
     private var targetFile: File? = null
     val filenameHolder: DownloadStrategy.FilenameHolder
 
+    // upstream #350 #143: mutated on the download thread while listeners read it on other threads.
     private val blockInfoList: MutableList<BlockInfo>
 
     @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -43,7 +45,7 @@ class BreakpointInfo {
         this.id = id
         this.url = url
         this.parentFile = parentFile
-        this.blockInfoList = ArrayList()
+        this.blockInfoList = CopyOnWriteArrayList()
 
         if (Util.isEmpty(filename)) {
             filenameHolder = DownloadStrategy.FilenameHolder()
@@ -63,7 +65,7 @@ class BreakpointInfo {
         this.id = id
         this.url = url
         this.parentFile = parentFile
-        this.blockInfoList = ArrayList()
+        this.blockInfoList = CopyOnWriteArrayList()
 
         filenameHolder = if (Util.isEmpty(filename)) {
             DownloadStrategy.FilenameHolder()

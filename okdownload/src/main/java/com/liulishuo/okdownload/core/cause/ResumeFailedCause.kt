@@ -25,4 +25,7 @@ enum class ResumeFailedCause {
     RESPONSE_CREATED_RANGE_NOT_FROM_0,
     RESPONSE_RESET_RANGE_NOT_FROM_0,
     CONTENT_LENGTH_CHANGED,
+
+    /** Response is 200 (Range ignored by the server) while there is local data to resume. */
+    RESPONSE_RANGE_NOT_SUPPORTED,
 }

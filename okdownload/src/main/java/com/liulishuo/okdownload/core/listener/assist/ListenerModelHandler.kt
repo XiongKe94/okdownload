@@ -71,8 +71,8 @@ class ListenerModelHandler<T : ListenerModelHandler.ListenerModel> internal cons
         synchronized(this) {
             val single = singleTaskModel
             if (single != null && single.id == id) model = single
+            if (model == null) model = modelList.get(id)
         }
-        if (model == null) model = modelList.get(id)
 
         if (model != null || !isAlwaysRecoverAssistModel) return model
 

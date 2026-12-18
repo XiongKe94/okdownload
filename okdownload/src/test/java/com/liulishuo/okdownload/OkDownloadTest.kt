@@ -31,6 +31,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.same
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -116,5 +118,27 @@ class OkDownloadTest {
         OkDownload.singleton = null
 
         assertThat(OkDownload.with()).isNotNull()
+    }
+
+    @Test
+    fun create_remitStore_sharedByBreakpointStoreAndDispatcher() {
+        // upstream #500: breakpointStore used to be the raw store, while only the dispatcher got
+        // the remit wrapper.
+        val remitStore = BreakpointStoreOnCache()
+        val dispatcher: DownloadDispatcher = mock()
+
+        val okDownload = OkDownload.Builder(RuntimeEnvironment.getApplication())
+            .downloadDispatcher(dispatcher)
+            .downloadStore(RemitCapableStore(remitStore))
+            .build()
+
+        assertThat(okDownload.breakpointStore).isSameAs(remitStore)
+        verify(dispatcher).setDownloadStore(same(remitStore))
+    }
+
+    class RemitCapableStore(private val remit: DownloadStore) :
+        DownloadStore by BreakpointStoreOnCache() {
+        @Suppress("unused") // found reflectively by Util.createRemitDatabase
+        fun createRemitSelf(): DownloadStore = remit
     }
 }

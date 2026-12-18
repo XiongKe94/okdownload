@@ -40,7 +40,13 @@ class BlockInfo(
 
     val rangeLeft: Long get() = startOffset + currentOffsetAtomic.get()
 
-    val rangeRight: Long get() = startOffset + contentLength - 1
+    // upstream #339 #345: a chunked block has no right bound.
+    val rangeRight: Long
+        get() = if (contentLength == CHUNKED_CONTENT_LENGTH) {
+            CHUNKED_CONTENT_LENGTH
+        } else {
+            startOffset + contentLength - 1
+        }
 
     fun increaseCurrentOffset(@IntRange(from = 1) increaseLength: Long) {
         currentOffsetAtomic.addAndGet(increaseLength)

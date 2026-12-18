@@ -36,11 +36,13 @@ open class BreakpointSQLiteHelper internal constructor(
 
     private val dao: BreakpointDao = database.breakpointDao()
 
-    open fun markFileDirty(id: Int) {
+    @Throws(IOException::class)
+    open fun markFileDirty(id: Int): Unit = sqlite("mark file dirty $id") {
         dao.insertDirty(TaskFileDirtyEntity(id))
     }
 
-    open fun markFileClear(id: Int) {
+    @Throws(IOException::class)
+    open fun markFileClear(id: Int): Unit = sqlite("mark file clear $id") {
         dao.deleteDirty(id)
     }
 
@@ -58,45 +60,42 @@ open class BreakpointSQLiteHelper internal constructor(
     open fun loadResponseFilenameToMap(): HashMap<String, String> =
         dao.loadResponseFilenames().associateTo(HashMap()) { it.url to it.filename }
 
-    open fun updateFilename(url: String, filename: String) {
+    @Throws(IOException::class)
+    open fun updateFilename(url: String, filename: String): Unit = sqlite("update filename $url") {
         dao.upsertResponseFilename(ResponseFilenameEntity(url, filename))
     }
 
     @Throws(IOException::class)
-    open fun insert(info: BreakpointInfo) {
-        try {
-            dao.insert(BreakpointEntity.from(info), info.toBlockEntities())
-        } catch (e: SQLException) {
-            throw SQLiteException("insert info $info failed! ${e.message}")
-        }
-    }
-
-    open fun updateBlockIncrease(info: BreakpointInfo, blockIndex: Int, newCurrentOffset: Long) {
-        dao.updateBlockOffset(info.id, blockIndex, newCurrentOffset)
+    open fun insert(info: BreakpointInfo): Unit = sqlite("insert info $info") {
+        dao.insert(BreakpointEntity.from(info), info.toBlockEntities())
     }
 
     @Throws(IOException::class)
-    open fun updateInfo(info: BreakpointInfo) {
-        // Only breakpoints that were stored before are updated.
-        if (!dao.exists(info.id)) return
-        try {
-            dao.replaceIfExists(BreakpointEntity.from(info), info.toBlockEntities())
-        } catch (e: SQLException) {
-            throw SQLiteException("update info $info failed! ${e.message}")
+    open fun updateBlockIncrease(info: BreakpointInfo, blockIndex: Int, newCurrentOffset: Long): Unit =
+        sqlite("update block $blockIndex of ${info.id} to $newCurrentOffset") {
+            dao.updateBlockOffset(info.id, blockIndex, newCurrentOffset)
         }
+
+    @Throws(IOException::class)
+    open fun updateInfo(info: BreakpointInfo): Unit = sqlite("update info $info") {
+        // Only breakpoints that were stored before are updated.
+        if (!dao.exists(info.id)) return@sqlite
+        dao.replaceIfExists(BreakpointEntity.from(info), info.toBlockEntities())
     }
 
-    open fun removeInfo(id: Int) {
+    @Throws(IOException::class)
+    open fun removeInfo(id: Int): Unit = sqlite("remove info $id") {
         dao.remove(id)
     }
 
-    open fun removeBlock(breakpointId: Int) {
+    @Throws(IOException::class)
+    open fun removeBlock(breakpointId: Int): Unit = sqlite("remove block of $breakpointId") {
         dao.deleteBlocks(breakpointId)
     }
 
     /** Runs [body] in a single database transaction; any exception rolls it back and is rethrown. */
     @Throws(IOException::class)
-    open fun runInTransaction(body: TransactionBody) {
+    open fun runInTransaction(body: TransactionBody): Unit = sqlite("transaction") {
         database.runInTransaction { body.run() }
     }
 
@@ -107,6 +106,20 @@ open class BreakpointSQLiteHelper internal constructor(
     fun interface TransactionBody {
         @Throws(IOException::class)
         fun run()
+    }
+
+    /**
+     * Room reports write failures (disk full, I/O error, locked database, ...) as the unchecked
+     * [SQLException]; rethrow them as the checked [SQLiteException] (an [IOException]) so the
+     * download chain ends the task with an error instead of crashing the thread it runs on.
+     */
+    @Throws(IOException::class)
+    private inline fun <T> sqlite(action: String, block: () -> T): T {
+        try {
+            return block()
+        } catch (e: SQLException) {
+            throw SQLiteException("$action failed! ${e.message}", e)
+        }
     }
 
     private fun BreakpointInfo.toBlockEntities(): List<BlockEntity> =

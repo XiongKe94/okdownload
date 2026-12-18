@@ -32,6 +32,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.spy
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.ProtocolException
@@ -179,6 +180,50 @@ class DownloadUrlConnectionTest {
         whenever(urlConnection.getInputStream()).thenReturn(inputStream)
         downloadUrlConnection.release()
         verify(inputStream).close()
+    }
+
+    @Test
+    fun release_runtimeException_notThrown() {
+        // upstream #474: getInputStream may throw unchecked exceptions
+        whenever(urlConnection.getInputStream()).thenThrow(IllegalStateException("closed"))
+        downloadUrlConnection.release()
+    }
+
+    @Test
+    fun release_errorResponse_closeErrorStream() {
+        val httpConnection = mock<HttpURLConnection>()
+        val errorStream = mock<InputStream>()
+        whenever(httpConnection.getInputStream()).thenThrow(IOException("404"))
+        whenever(httpConnection.errorStream).thenReturn(errorStream)
+
+        DownloadUrlConnection(httpConnection).release()
+
+        verify(errorStream).close()
+        verify(httpConnection, never()).disconnect()
+    }
+
+    @Test
+    fun release_noErrorStream_disconnect() {
+        val httpConnection = mock<HttpURLConnection>()
+        whenever(httpConnection.getInputStream()).thenThrow(IOException("404"))
+        whenever(httpConnection.errorStream).thenReturn(null)
+
+        DownloadUrlConnection(httpConnection).release()
+
+        verify(httpConnection).disconnect()
+    }
+
+    @Test
+    fun release_errorStreamCloseFailed_disconnect() {
+        val httpConnection = mock<HttpURLConnection>()
+        val errorStream = mock<InputStream>()
+        whenever(httpConnection.getInputStream()).thenThrow(IOException("404"))
+        whenever(httpConnection.errorStream).thenReturn(errorStream)
+        whenever(errorStream.close()).thenThrow(IOException("close"))
+
+        DownloadUrlConnection(httpConnection).release()
+
+        verify(httpConnection).disconnect()
     }
 
     @Test

@@ -37,8 +37,11 @@ import org.junit.BeforeClass
 import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -46,6 +49,7 @@ import org.mockito.kotlin.spy
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.IOException
 import java.io.InputStream
 
 class DownloadChainTest {
@@ -222,6 +226,36 @@ class DownloadChainTest {
         verify(OkDownload.with().callbackDispatcher.dispatch())
             .fetchProgress(eq(task), eq(0), eq(16L))
         assertThat(chain.noCallbackIncreaseBytes).isZero()
+    }
+
+    @Test
+    fun flushNoCallbackIncreaseBytes_userCanceled() {
+        whenever(cache.isUserCanceled).thenReturn(true)
+        chain.increaseCallbackBytes(10L)
+
+        chain.flushNoCallbackIncreaseBytes()
+
+        verify(OkDownload.with().callbackDispatcher.dispatch(), never())
+            .fetchProgress(eq(chain.task), any(), any())
+        assertThat(chain.noCallbackIncreaseBytes).isZero()
+    }
+
+    @Test
+    fun run_runtimeException() {
+        val outputStream: MultiPointOutputStream = mock()
+        whenever(cache.outputStream).thenReturn(outputStream)
+        val error = IllegalStateException("unexpected")
+        doThrow(error).whenever(chain).start()
+        doNothing().whenever(chain).releaseConnectionAsync()
+
+        chain.run()
+
+        val captor = argumentCaptor<IOException>()
+        verify(cache).catchException(captor.capture())
+        assertThat(captor.firstValue.cause).isEqualTo(error)
+        verify(outputStream).catchBlockConnectException(eq(0))
+        assertThat(chain.isFinished).isTrue()
+        verify(chain).releaseConnectionAsync()
     }
 
     @Test

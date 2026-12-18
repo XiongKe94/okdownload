@@ -41,12 +41,16 @@ class OkDownload internal constructor(
     val downloadStrategy: DownloadStrategy
 ) {
 
-    val breakpointStore: BreakpointStore = store
+    // The dispatcher and the public breakpointStore must share the same (remit-wrapped) store,
+    // otherwise RemitStoreOnSQLite.setRemitToDBDelayMillis can never find it (upstream #500).
+    private val downloadStore: DownloadStore = Util.createRemitDatabase(store)
+
+    val breakpointStore: BreakpointStore = downloadStore
 
     var monitor: DownloadMonitor? = null
 
     init {
-        downloadDispatcher.setDownloadStore(Util.createRemitDatabase(store))
+        downloadDispatcher.setDownloadStore(downloadStore)
     }
 
     class Builder(context: Context) {

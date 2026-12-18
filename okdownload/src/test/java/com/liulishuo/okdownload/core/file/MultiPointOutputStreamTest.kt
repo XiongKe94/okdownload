@@ -39,10 +39,12 @@ import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.spy
@@ -290,6 +292,8 @@ class MultiPointOutputStreamTest {
         doNothing().whenever(multiPointOutputStream).unparkThread(anyOrNull())
         doNothing().whenever(multiPointOutputStream).parkThread()
         doNothing().whenever(multiPointOutputStream).parkThread(25)
+        // not done at the entry check and at the first wait check, done after one park
+        whenever(syncFuture.isDone).thenReturn(false, false, true)
 
         multiPointOutputStream.ensureSync(false, 1)
 
@@ -301,12 +305,41 @@ class MultiPointOutputStreamTest {
     }
 
     @Test
+    fun ensureSync_notNoMoreStream_alreadyReleased_noPark() {
+        doNothing().whenever(multiPointOutputStream).unparkThread(anyOrNull())
+        doNothing().whenever(multiPointOutputStream).parkThread()
+        // the sync thread releases this block (removes it from the map) before it gets to park
+        doAnswer {
+            multiPointOutputStream.parkedRunBlockThreadMap.remove(1)
+            null
+        }.whenever(multiPointOutputStream).unparkThread(eq(runSyncThread))
+
+        multiPointOutputStream.ensureSync(false, 1)
+
+        verify(multiPointOutputStream, never()).parkThread()
+    }
+
+    @Test
+    fun ensureSync_notNoMoreStream_syncThreadFinished_stopWaiting() {
+        doNothing().whenever(multiPointOutputStream).unparkThread(anyOrNull())
+        doNothing().whenever(multiPointOutputStream).parkThread()
+        // the sync job ends without releasing this block: the waiter must not park forever
+        whenever(syncFuture.isDone).thenReturn(false, false, false, true)
+
+        multiPointOutputStream.ensureSync(false, 1)
+
+        verify(multiPointOutputStream, times(2)).parkThread()
+    }
+
+    @Test
     fun ensureSync_loop() {
         doNothing().whenever(multiPointOutputStream).unparkThread(anyOrNull())
         doNothing().whenever(multiPointOutputStream).parkThread()
         doNothing().whenever(multiPointOutputStream).parkThread(25)
         multiPointOutputStream.runSyncThread = null
         whenever(multiPointOutputStream.isRunSyncThreadValid()).thenReturn(false, true)
+        // the sync job finishes after the first wait, so the waiter stops
+        whenever(syncFuture.isDone).thenReturn(false, false, true)
 
         multiPointOutputStream.ensureSync(false, 1)
 
@@ -653,6 +686,108 @@ class MultiPointOutputStreamTest {
         multiPointOutputStream.catchBlockConnectException(2)
         assertThat(multiPointOutputStream.noMoreStreamList).hasSize(1)
         assertThat(multiPointOutputStream.noMoreStreamList).containsExactly(2)
+    }
+
+    @Test
+    fun inspectComplete_ignoreWithChunkResource() {
+        val blockInfo: BlockInfo = mock()
+        whenever(info.getBlock(1)).thenReturn(blockInfo)
+
+        whenever(blockInfo.contentLength).thenReturn(-1L)
+        whenever(blockInfo.currentOffset).thenReturn(10L)
+
+        multiPointOutputStream.inspectComplete(1)
+    }
+
+    @Test
+    fun runSyncDelayException_runtimeException() {
+        val runtimeException = IllegalStateException("store failed")
+        doThrow(runtimeException).whenever(multiPointOutputStream).runSync()
+        doNothing().whenever(multiPointOutputStream).unparkThread(any())
+        val thread0: Thread = mock()
+        multiPointOutputStream.parkedRunBlockThreadMap.put(0, thread0)
+
+        multiPointOutputStream.runSyncDelayException()
+
+        val syncException = multiPointOutputStream.syncException
+        assertThat(syncException).isInstanceOf(IOException::class.java)
+        assertThat(syncException!!.cause).isEqualTo(runtimeException)
+        // parked block threads must not hang forever
+        verify(multiPointOutputStream).unparkThread(eq(thread0))
+        assertThat(multiPointOutputStream.parkedRunBlockThreadMap.size()).isZero()
+    }
+
+    @Test
+    fun close_removeNoSyncLength() {
+        val stream1: DownloadOutputStream = mock()
+        multiPointOutputStream.outputStreamMap.put(1, stream1)
+        multiPointOutputStream.noSyncLengthMap.put(0, AtomicLong())
+        multiPointOutputStream.noSyncLengthMap.put(1, AtomicLong(3))
+        multiPointOutputStream.allNoSyncLength.set(3)
+
+        multiPointOutputStream.close(1)
+
+        assertThat(multiPointOutputStream.noSyncLengthMap.size()).isEqualTo(1)
+        assertThat(multiPointOutputStream.noSyncLengthMap.get(1)).isNull()
+        assertThat(multiPointOutputStream.allNoSyncLength.get()).isZero()
+    }
+
+    @Test
+    fun flushProcess_inconsistentMaps() {
+        whenever(info.getBlock(2)).thenReturn(mock<BlockInfo>())
+        val stream2: DownloadOutputStream = mock()
+        // block 0 has a no-sync entry but no stream anymore.
+        multiPointOutputStream.noSyncLengthMap.put(0, AtomicLong(5))
+        multiPointOutputStream.noSyncLengthMap.put(2, AtomicLong(10))
+        multiPointOutputStream.outputStreamMap.put(2, stream2)
+        multiPointOutputStream.allNoSyncLength.set(15)
+
+        multiPointOutputStream.flushProcess()
+
+        verify(stream2).flushAndSync()
+        verify(store).onSyncToFilesystemSuccess(info, 2, 10)
+        verify(store, never()).onSyncToFilesystemSuccess(eq(info), eq(0), any())
+        assertThat(multiPointOutputStream.noSyncLengthMap.get(2).get()).isZero()
+        assertThat(multiPointOutputStream.allNoSyncLength.get()).isEqualTo(5L)
+    }
+
+    @Test
+    fun outputStream_markFileDirtyBeforeCreateFile() {
+        prepareOutputStreamEnv()
+        val blockInfo: BlockInfo = mock()
+        whenever(info.getBlock(0)).thenReturn(blockInfo)
+        whenever(info.isChunked).thenReturn(true)
+        val factory = OkDownload.with().outputStreamFactory
+
+        multiPointOutputStream.outputStream(0)
+
+        inOrder(store, factory) {
+            verify(store).markFileDirty(task.id)
+            verify(factory).create(any<Context>(), any<Uri>(), any())
+        }
+    }
+
+    @Test
+    fun outputStream_closeStreamWhenSetupFailed() {
+        prepareOutputStreamEnv()
+        val outputStream: DownloadOutputStream = mock()
+        whenever(
+            OkDownload.with().outputStreamFactory.create(any<Context>(), any<Uri>(), any())
+        ).thenReturn(outputStream)
+        val blockInfo: BlockInfo = mock()
+        whenever(info.getBlock(0)).thenReturn(blockInfo)
+        whenever(blockInfo.rangeLeft).thenReturn(10L)
+        val seekError = IOException("seek failed")
+        doThrow(seekError).whenever(outputStream).seek(any())
+
+        val thrown = assertThrows(IOException::class.java) {
+            multiPointOutputStream.outputStream(0)
+        }
+
+        assertThat(thrown).isEqualTo(seekError)
+        verify(outputStream).close()
+        assertThat(multiPointOutputStream.outputStreamMap.get(0)).isNull()
+        assertThat(multiPointOutputStream.noSyncLengthMap.get(0)).isNull()
     }
 
     private fun prepareOutputStreamEnv() {
