@@ -16,7 +16,6 @@
 
 package com.liulishuo.okdownload.core.breakpoint;
 
-import android.database.sqlite.SQLiteDatabase;
 
 import com.liulishuo.okdownload.DownloadTask;
 import com.liulishuo.okdownload.OkDownload;
@@ -46,7 +45,9 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.mockito.MockitoAnnotations.initMocks;
 import static org.robolectric.annotation.Config.NONE;
@@ -64,8 +65,13 @@ public class RemitStoreOnSQLiteTest {
     private BreakpointStoreOnCache onCache;
 
     @Before
-    public void setup() {
+    public void setup() throws IOException {
         initMocks(this);
+        // run transaction bodies inline on the mocked helper
+        doAnswer(invocation -> {
+            ((BreakpointSQLiteHelper.TransactionBody) invocation.getArgument(0)).run();
+            return null;
+        }).when(helper).runInTransaction(any(BreakpointSQLiteHelper.TransactionBody.class));
 
         onCache = spy(new BreakpointStoreOnCache());
         store = spy(new RemitStoreOnSQLite(remitHelper, storeOnSQLite, onCache, helper));
@@ -184,6 +190,7 @@ public class RemitStoreOnSQLiteTest {
         when(onCache.get(1)).thenReturn(info);
 
         store.syncCacheToDB(1);
+        verify(helper).runInTransaction(any(BreakpointSQLiteHelper.TransactionBody.class));
         verify(helper).removeInfo(eq(1));
         verify(helper, never()).insert(eq(info));
 
@@ -221,16 +228,12 @@ public class RemitStoreOnSQLiteTest {
         ids.add(1);
         ids.add(2);
 
-        final SQLiteDatabase db = mock(SQLiteDatabase.class);
-        when(helper.getWritableDatabase()).thenReturn(db);
-
         store.syncCacheToDB(ids);
 
+        // one outer transaction plus one (nested) per id
+        verify(helper, times(3)).runInTransaction(any(BreakpointSQLiteHelper.TransactionBody.class));
         verify(store).syncCacheToDB(eq(1));
         verify(store).syncCacheToDB(eq(2));
-        verify(db).beginTransaction();
-        verify(db).setTransactionSuccessful();
-        verify(db).endTransaction();
     }
 
     @Test

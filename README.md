@@ -1,77 +1,161 @@
 # OkDownload
 
-A Reliable, Flexible, Fast and Powerful download engine.
+可靠、灵活、高性能的 Android 下载引擎。
 
-![][okdownload_svg]
-[![][build_status_svg]][build_status_link]
-[![codecov](https://codecov.io/gh/lingochamp/okdownload/branch/master/graph/badge.svg)](https://codecov.io/gh/lingochamp/okdownload)
-[ ![Download](https://api.bintray.com/packages/jacksgong/maven/OkDownload/images/download.svg) ](https://bintray.com/jacksgong/maven/OkDownload/_latestVersion)
-[![][okdownload_snapshot_svg]](https://oss.sonatype.org/content/repositories/snapshots/com/liulishuo/okdownload/)
+[![Build](https://github.com/XiongKe94/okdownload/actions/workflows/build.yml/badge.svg)](https://github.com/XiongKe94/okdownload/actions/workflows/build.yml)
+[![JitPack](https://jitpack.io/v/XiongKe94/okdownload.svg)](https://jitpack.io/#XiongKe94/okdownload)
+![minSdk](https://img.shields.io/badge/minSdk-24-green.svg)
+![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)
 
-> [中文文档](https://github.com/lingochamp/okdownload/blob/master/README-zh.md)
+2.0 版本完成了现代化升级：Gradle 9 + AGP 9 + Kotlin 2.3、AndroidX，断点数据库改用 **Room**，Kotlin 扩展新增 **Flow** 支持，示例 App 用 **Jetpack Compose** 重写。
 
----
+- 📘 [下载流程与使用说明（图解）](docs/download-flow.html)：用浏览器打开
+- 🚀 [发布与引用指南](docs/publishing.md)
+- 📝 [更新日志](CHANGELOG.md)
 
-> P.S. If you ask me, which version is the most stability, I will tell you it's not the version of 1.0.0 or 2.0.0, the most stability version must be the latest version because it is developed with github-flow, not production-flow. So please follow the latest release version and show me your PR. Here is [the changelog for each version](https://github.com/lingochamp/okdownload/blob/master/CHANGELOG.md), it may help you.
+## 一、特性
 
-## I. WHY CHOOSE
+- **断点续传**：进度保存在 Room 数据库中，App 被杀后重新启动仍可续传；进度只在数据确认落盘后才写入数据库。
+- **分块下载**：内置按文件大小分块、多连接下载的策略（当前版本默认使用单连接，原因和恢复方法见文档 4.1 节）。
+- **队列与批量**：支持串行和并行队列、任务优先级、全局最大并行数。
+- **完整的回调**：从连接、续传判断、分块进度到结束原因都有回调，并提供 `DownloadListener1~4` 等简化版本。
+- **可插拔组件**：连接（OkHttp / HttpURLConnection）、断点存储、输出流、下载策略都可以替换。
+- **Kotlin 友好**：DSL 风格监听器、挂起函数 `await()`、`progressFlow()`，可以直接配合 Compose 使用。
+- **Content Uri**：可以下载到 SAF 选中的文件。
 
-In fact OkDownload is FileDownloader2, which extends all benefits from FileDownloader and beyond. More detail please move to [here](https://github.com/lingochamp/okdownload/wiki/Why-Choose-OkDownload)
+## 二、引入
 
-## II. HOW TO IMPORT
+要求 **minSdk 24**、**Java 17**。
 
-We publish okdownload on [jcenter](http://jcenter.bintray.com/), [mavenCentral](https://oss.sonatype.org/content/repositories/releases/) and [Sonatype's snapshots repository](https://oss.sonatype.org/content/repositories/snapshots/), more detail about import OkDownload please move to [here](https://github.com/lingochamp/okdownload/wiki)
+### JitPack
 
-## III. HOW TO USE
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
 
-- The simple use case such as start and cancel, download queue or get state or task info, please more to [here](https://github.com/lingochamp/okdownload/wiki/Simple-Use-Guideline)
-- The advanced use case such as set max parallel running count, set remit database delay milliseconds or injection components, please move to [here](https://github.com/lingochamp/okdownload/wiki/Advanced-Use-Guideline)
-
-## IV. SAMPLE
-
-### Debug
-
-> [How to Debug](https://github.com/lingochamp/okdownload/wiki/Debug-OkDownload)
-
-![][okcat_img]
-
-### Screenshot
-
-<img src="https://github.com/lingochamp/okdownload/raw/master/art/sample-home.jpeg" width="480">
-
-![][single_download_img]![][each_block_progress_img]
-![][bunch_download_img]![][queue_download_img]
-![][content_uri_img]![][notification_img]
-
-## V. LICENSE
-
-```
-Copyright (c) 2017 LingoChamp Inc.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-   http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
+// app/build.gradle.kts
+dependencies {
+    implementation("com.github.XiongKe94.okdownload:okdownload:2.0.0")  // 核心（必需）
+    implementation("com.github.XiongKe94.okdownload:sqlite:2.0.0")      // Room 断点持久化（推荐）
+    implementation("com.github.XiongKe94.okdownload:okhttp:2.0.0")      // OkHttp 连接（推荐）
+    implementation("com.github.XiongKe94.okdownload:ktx:2.0.0")         // Kotlin / 协程 / Flow 扩展
+}
 ```
 
-[okdownload_svg]: https://img.shields.io/badge/Android-OkDownload-green.svg
-[okdownload_snapshot_svg]: https://img.shields.io/badge/SnapShot-1.0.8-yellow.svg
-[sample_home_img]: https://github.com/lingochamp/okdownload/raw/master/art/sample-home.jpeg
-[single_download_img]: https://github.com/lingochamp/okdownload/raw/master/art/single-download.gif
-[each_block_progress_img]: https://github.com/lingochamp/okdownload/raw/master/art/each-block-progress.gif
-[bunch_download_img]: https://github.com/lingochamp/okdownload/raw/master/art/bunch-download.gif
-[queue_download_img]: https://github.com/lingochamp/okdownload/raw/master/art/queue-download.gif
-[content_uri_img]: https://github.com/lingochamp/okdownload/raw/master/art/content-uri.gif
-[notification_img]: https://github.com/lingochamp/okdownload/raw/master/art/notification.gif
-[listener_img]: https://github.com/lingochamp/okdownload/raw/master/art/listener.png
-[check_before_chain_img]: https://github.com/lingochamp/okdownload/raw/master/art/check_before_chain.png
-[build_status_svg]: https://travis-ci.org/lingochamp/okdownload.svg?branch=master
-[build_status_link]: https://travis-ci.org/lingochamp/okdownload
-[okcat_img]: https://github.com/lingochamp/okdownload/raw/master/art/okcat.png
+### Maven Central 或本地 Maven
+
+坐标为 `io.github.xiongke94.okdownload:<模块>:2.0.0`，模块名同上。如何发布到这两种仓库，见 [发布与引用指南](docs/publishing.md)。
+
+> `sqlite` 和 `okhttp` 模块只要引入就会自动生效（核心库通过反射加载），并且自带混淆规则，不需要额外配置。
+
+## 三、快速上手
+
+### Java
+
+```java
+DownloadTask task = new DownloadTask.Builder(url, parentDir)
+        .setFilename("app.apk")
+        .setMinIntervalMillisCallbackProcess(300)   // 进度回调最小间隔
+        .setPassIfAlreadyCompleted(false)           // 已下载过也重新下载
+        .build();
+
+task.enqueue(listener);   // 异步下载，回调默认在主线程
+task.cancel();            // 取消，保留断点，下次可续传
+```
+
+### Kotlin
+
+```kotlin
+// 只写关心的回调
+task.enqueue1(
+    progress = { _, current, total -> updateProgress(current, total) }
+) { _, cause, realCause, _ -> onEnd(cause, realCause) }
+
+// 协程：挂起直到下载结束；协程取消时自动取消下载
+val result = task.await()
+```
+
+### Jetpack Compose
+
+```kotlin
+task.enqueue2 { _, cause, _ -> /* 结束 */ }
+viewModelScope.launch {
+    task.progressFlow().collect { progress = it.progress() }   // 必须在 enqueue 之后收集
+}
+```
+
+### 队列
+
+```kotlin
+val context = DownloadContext.QueueSet()
+    .setParentPathFile(parentDir)
+    .commit()
+    .bind(url1).bind(url2).bind(url3)
+    .build()
+context.startOnSerial(listener)   // 串行；startOnParallel(listener) 为并行
+```
+
+### 全局配置（可选）
+
+```java
+DownloadDispatcher.setMaxParallelRunningCount(3);   // 最大并行任务数，默认 5
+RemitStoreOnSQLite.setRemitToDBDelayMillis(3000);   // 断点延迟入库时间，默认 1500 ms
+Util.enableConsoleLog();                             // 打开调试日志
+```
+
+更多内容，包括完整的下载流程图、断点续传判断、分块与拦截器、Room 表结构、回调顺序和结束原因，见 [下载流程与使用说明](docs/download-flow.html)。
+
+## 四、模块
+
+| 模块 | artifactId | 说明 |
+| --- | --- | --- |
+| `okdownload` | `okdownload` | 核心：任务、调度、分块下载、回调 |
+| `okdownload-breakpoint-sqlite` | `sqlite` | 基于 Room 的断点存储，自动迁移 1.x 的旧数据库 |
+| `okdownload-connection-okhttp` | `okhttp` | 基于 OkHttp 的连接 |
+| `okdownload-kotlin-enhance` | `ktx` | Kotlin DSL、协程、Flow 扩展 |
+| `okdownload-filedownloader` | `filedownloader` | 兼容旧版 FileDownloader API |
+| `sample` | — | Compose 示例 App |
+
+## 五、示例 App
+
+`sample` 是一个单 Activity 的 Compose + Material 3 应用，包含以下演示：单任务下载、分块进度、队列下载（串行/并行、优先级）、批量下载上百个任务、Content Uri、通知栏下载。
+
+```bash
+./gradlew :sample:installDebug
+```
+
+下面是功能演示（录制于旧版界面，下载行为相同）：
+
+<img src="art/single-download.gif" width="240"> <img src="art/each-block-progress.gif" width="240"> <img src="art/queue-download.gif" width="240">
+<img src="art/bunch-download.gif" width="240"> <img src="art/content-uri.gif" width="240"> <img src="art/notification.gif" width="240">
+
+## 六、构建与测试
+
+```bash
+./gradlew test                    # 全部单元测试
+./gradlew :sample:assembleDebug   # 构建示例 App
+./gradlew publishToMavenLocal     # 发布到本地 Maven
+```
+
+| 组件 | 版本 |
+| --- | --- |
+| Gradle / AGP / Kotlin | 9.3.1 / 9.1.0 / 2.3.21 |
+| compileSdk / targetSdk / minSdk | 37 / 37 / 24 |
+| Room / OkHttp / Coroutines | 2.8.5 / 5.5.1 / 1.11.0 |
+| Compose BOM | 2026.12.00 |
+
+所有依赖版本统一在 `gradle/libs.versions.toml` 中管理。
+
+## 七、调试
+
+调用 `Util.enableConsoleLog()` 后，Logcat 中会输出带任务 id 的详细日志，可以按 tag `OkDownload` 及各组件类名过滤。
+
+## 八、许可证
+
+本项目基于 [Apache License 2.0](LICENSE.txt) 开源。

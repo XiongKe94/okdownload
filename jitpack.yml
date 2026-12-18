@@ -1,0 +1,8 @@
+# https://jitpack.io — builds a tag/commit and serves the artifacts publishToMavenLocal produced.
+jdk:
+  - openjdk21
+before_install:
+  - sdk install java 21.0.5-tem || true
+  - sdk use java 21.0.5-tem || true
+install:
+  - ./gradlew publishToMavenLocal -x test --no-configuration-cache

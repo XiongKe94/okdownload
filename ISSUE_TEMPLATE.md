@@ -1,18 +1,23 @@
-### OkDownload Version
+### OkDownload 版本
 
-v1.0.2-SNAPSHOT
+例如：2.0.0
 
-### Problem Describe
+### 设备与系统
 
-I occur some problem, I also search on [issues][issues-url] and [wiki][wiki-url], I even checked the source code, but it can't help, so my real problem is:...
+例如：Pixel 8 / Android 15
 
-### Log
+### 问题描述
 
-There is the whole log from LogCat when I occur the problem(I know we can use [this tool][okcat-wiki-url] to let log more readable):
+我遇到了以下问题（已经搜索过已有的 issue 并查看了 [文档](docs/download-flow.html)）：……
+
+### 复现步骤
+
+1.
+2.
+
+### 日志
+
+先调用 `Util.enableConsoleLog()` 打开调试日志，再贴出出问题时 Logcat 中的完整日志：
 
 ```
 ```
-
-[issues-url]: https://github.com/lingochamp/okdownload/issues
-[wiki-url]: https://github.com/lingochamp/okdownload/wiki
-[okcat-wiki-url]: https://github.com/lingochamp/okdownload/wiki/Debug-OkDownload

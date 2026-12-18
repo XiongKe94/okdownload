@@ -24,11 +24,10 @@ import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.Uri;
-import android.os.Build;
 import android.os.StatFs;
 import android.provider.OpenableColumns;
-import android.support.annotation.NonNull;
-import android.support.annotation.Nullable;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import android.util.Log;
 
 import com.liulishuo.okdownload.BuildConfig;
@@ -220,15 +219,7 @@ public class Util {
 
     public static long getFreeSpaceBytes(@NonNull StatFs statFs) {
         // NEED CHECK PERMISSION?
-        long freeSpaceBytes;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-            freeSpaceBytes = statFs.getAvailableBytes();
-        } else {
-            //noinspection deprecation
-            freeSpaceBytes = statFs.getAvailableBlocks() * (long) statFs.getBlockSize();
-        }
-
-        return freeSpaceBytes;
+        return statFs.getAvailableBytes();
     }
 
     /**

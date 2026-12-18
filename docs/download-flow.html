@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OkDownload 2.0 下载流程与使用说明</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --surface: #ffffff; --text: #1d1d1f; --muted: #5f6368; --line: #d6d6d2;
+    --accent: #2563eb; --accent-soft: #dbe7ff; --ok: #15803d; --ok-soft: #dcfce7;
+    --warn: #b45309; --warn-soft: #fef3c7; --bad: #b91c1c; --bad-soft: #fee2e2;
+    --code-bg: #f1f1ee; --node: #ffffff; --node-alt: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131315; --surface: #1c1c1f; --text: #e8e8ea; --muted: #a0a0a8; --line: #3a3a40;
+      --accent: #7aa2ff; --accent-soft: #1f2a44; --ok: #4ade80; --ok-soft: #12301f;
+      --warn: #fbbf24; --warn-soft: #3a2c10; --bad: #f87171; --bad-soft: #3b1717;
+      --code-bg: #232327; --node: #232327; --node-alt: #1f2540;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); max-width: 1280px; margin: 0 auto; }
+  nav { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 32px 20px; border-right: 1px solid var(--line); }
+  nav .brand { font-weight: 700; font-size: 17px; margin-bottom: 4px; }
+  nav .ver { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  nav a { display: block; color: var(--muted); text-decoration: none; padding: 4px 8px; border-radius: 6px; font-size: 14px; }
+  nav a:hover { color: var(--text); background: var(--code-bg); }
+  nav a.sub { padding-left: 20px; font-size: 13px; }
+  main { padding: 40px 48px 120px; min-width: 0; }
+  h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 22px; margin: 64px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 32px 0 8px; }
+  p, li { color: var(--text); }
+  .lead { color: var(--muted); font-size: 16px; max-width: 760px; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 16px 18px; border-radius: 10px; overflow: auto; font-size: 13px; line-height: 1.6; }
+  pre code { background: none; padding: 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin: 16px 0; }
+  .figure { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 16px 0 8px; overflow-x: auto; }
+  .figure svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+  .caption { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; background: var(--surface); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; background: var(--code-bg); }
+  tr:last-child td { border-bottom: none; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); }
+  .tag.info { background: var(--accent-soft); color: var(--accent); }
+  .note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  .note.info { border-color: var(--accent); background: var(--accent-soft); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  /* svg palette */
+  svg text { fill: var(--text); font-family: inherit; }
+  svg .muted { fill: var(--muted); }
+  svg .box { fill: var(--node); stroke: var(--line); stroke-width: 1.2; }
+  svg .box.alt { fill: var(--node-alt); stroke: var(--accent); }
+  svg .box.ok { fill: var(--ok-soft); stroke: var(--ok); }
+  svg .box.warn { fill: var(--warn-soft); stroke: var(--warn); }
+  svg .box.bad { fill: var(--bad-soft); stroke: var(--bad); }
+  svg .edge { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  svg .edge.accent { stroke: var(--accent); }
+  svg .lane { stroke: var(--line); stroke-dasharray: 4 4; }
+  svg .bar { fill: var(--accent); }
+  svg .bar.forced { fill: var(--warn); }
+  svg .grid { stroke: var(--line); }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); } main { padding: 24px 18px 80px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand">OkDownload</div>
+  <div class="ver">2.0.0 · Room · Compose</div>
+  <a href="#overview">1. 总览与模块</a>
+  <a href="#flow">2. 下载总流程</a>
+  <a class="sub" href="#dispatcher">2.1 调度器</a>
+  <a class="sub" href="#call">2.2 DownloadCall 九步</a>
+  <a href="#resume">3. 断点续传决策</a>
+  <a href="#blocks">4. 分块与拦截器链</a>
+  <a href="#write">5. 写盘与断点持久化</a>
+  <a class="sub" href="#room">5.1 Room 表结构</a>
+  <a class="sub" href="#migration">5.2 旧库迁移</a>
+  <a href="#callbacks">6. 回调与结束原因</a>
+  <a href="#usage">7. 怎么使用</a>
+  <a class="sub" href="#deps">7.1 引入依赖</a>
+  <a class="sub" href="#java">7.2 Java 基础用法</a>
+  <a class="sub" href="#kotlin">7.3 Kotlin 协程</a>
+  <a class="sub" href="#compose">7.4 Jetpack Compose</a>
+  <a class="sub" href="#config">7.5 全局配置</a>
+  <a href="#fixes">8. 本次修复的 Bug</a>
+  <a href="#upgrade">9. 升级改动清单</a>
+  <a href="#caveats">10. 已知注意事项</a>
+  <a href="publishing.md">↗ 发布与引用指南</a>
+</nav>
+
+<main>
+<h1>OkDownload 下载流程与使用说明</h1>
+<p class="lead">本文对照源码讲清楚一个 <code>DownloadTask</code> 从 <code>enqueue()</code> 到文件落盘的完整链路，包括断点续传怎么判断、分块怎么下载、进度怎么写进 Room 数据库。后半部分是 2.0 版本的使用方法，以及这次升级中修复的 Bug。</p>
+
+<div class="grid2" style="margin-top:20px">
+  <div class="stat"><b>7</b><span>Gradle 模块（5 个可发布库 + process + sample）</span></div>
+  <div class="stat"><b>9 步</b><span><code>DownloadCall.execute()</code> 主流程</span></div>
+  <div class="stat"><b>4 + 3</b><span>连接拦截器 + 读取拦截器</span></div>
+  <div class="stat"><b>4 张表</b><span>Room 断点库 <code>okdownload-breakpoint.db</code></span></div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="overview">1. 总览与模块</h2>
+<p>核心库 <code>okdownload</code> 不直接依赖 OkHttp 和数据库。它在初始化时<strong>用反射</strong>去找可选模块：找到 <code>sqlite</code> 就用 Room 持久化断点，找不到就只存在内存里；找到 <code>okhttp</code> 就用 OkHttp 连接，找不到就用 <code>HttpURLConnection</code>。</p>
+
+<div class="figure">
+<svg viewBox="0 0 900 330" width="900" role="img" aria-label="模块依赖图">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+  </defs>
+  <!-- app -->
+  <rect class="box" x="360" y="14" width="180" height="50" rx="10"/>
+  <text x="450" y="36" text-anchor="middle" font-weight="600">:sample</text>
+  <text x="450" y="54" text-anchor="middle" font-size="12" class="muted">Compose + Material 3</text>
+  <!-- core -->
+  <rect class="box alt" x="330" y="140" width="240" height="64" rx="10"/>
+  <text x="450" y="166" text-anchor="middle" font-weight="700">:okdownload（核心）</text>
+  <text x="450" y="186" text-anchor="middle" font-size="12" class="muted">Dispatcher · Call · Chain · Store 接口</text>
+  <!-- optional -->
+  <rect class="box ok" x="40" y="120" width="200" height="56" rx="10"/>
+  <text x="140" y="143" text-anchor="middle" font-weight="600">:sqlite</text>
+  <text x="140" y="162" text-anchor="middle" font-size="12" class="muted">Room 断点存储</text>
+  <rect class="box ok" x="40" y="200" width="200" height="56" rx="10"/>
+  <text x="140" y="223" text-anchor="middle" font-weight="600">:okhttp</text>
+  <text x="140" y="242" text-anchor="middle" font-size="12" class="muted">OkHttp 5 连接</text>
+  <rect class="box" x="660" y="96" width="200" height="56" rx="10"/>
+  <text x="760" y="119" text-anchor="middle" font-weight="600">:kotlin（ktx）</text>
+  <text x="760" y="138" text-anchor="middle" font-size="12" class="muted">协程 / Flow 扩展</text>
+  <rect class="box" x="660" y="176" width="200" height="56" rx="10"/>
+  <text x="760" y="199" text-anchor="middle" font-weight="600">:filedownloader</text>
+  <text x="760" y="218" text-anchor="middle" font-size="12" class="muted">FileDownloader 兼容层</text>
+  <rect class="box" x="360" y="262" width="180" height="50" rx="10"/>
+  <text x="450" y="284" text-anchor="middle" font-weight="600">:process</text>
+  <text x="450" y="302" text-anchor="middle" font-size="12" class="muted">多进程（独立）</text>
+  <!-- edges -->
+  <path class="edge" d="M450 64 V140" marker-end="url(#arr)"/>
+  <path class="edge" d="M540 50 C 640 60, 700 70, 740 96" marker-end="url(#arr)"/>
+  <path class="edge" d="M360 50 C 260 60, 200 80, 160 120" marker-end="url(#arr)"/>
+  <path class="edge" d="M360 40 C 200 40, 40 110, 60 200" marker-end="url(#arr)"/>
+  <path class="edge" d="M660 124 L570 160" marker-end="url(#arr)"/>
+  <path class="edge" d="M660 204 L570 186" marker-end="url(#arr)"/>
+  <path class="edge accent" d="M330 160 L240 150" stroke-dasharray="5 4" marker-end="url(#arrA)"/>
+  <path class="edge accent" d="M330 186 L240 226" stroke-dasharray="5 4" marker-end="url(#arrA)"/>
+  <text x="286" y="138" font-size="11" fill="var(--accent)" text-anchor="middle">反射加载</text>
+  <text x="270" y="226" font-size="11" fill="var(--accent)" text-anchor="middle">反射加载</text>
+</svg>
+</div>
+<p class="caption">实线表示编译期依赖，虚线表示核心库在运行时通过反射查找。sample 里 <code>:sqlite</code> 是 <code>runtimeOnly</code> 依赖。</p>
+
+<table>
+  <tr><th>Maven 坐标</th><th>模块目录</th><th>作用</th></tr>
+  <tr><td><code>io.github.xiongke94.okdownload:okdownload</code></td><td>okdownload/</td><td>核心：任务、调度、分块下载、回调、断点缓存</td></tr>
+  <tr><td><code>io.github.xiongke94.okdownload:sqlite</code></td><td>okdownload-breakpoint-sqlite/</td><td>用 <strong>Room</strong> 持久化断点；进程被杀后还能续传</td></tr>
+  <tr><td><code>io.github.xiongke94.okdownload:okhttp</code></td><td>okdownload-connection-okhttp/</td><td>基于 OkHttp 的 <code>DownloadConnection</code></td></tr>
+  <tr><td><code>io.github.xiongke94.okdownload:ktx</code></td><td>okdownload-kotlin-enhance/</td><td>Kotlin DSL 监听器、<code>await()</code>、<code>spChannel()</code>、<code>progressFlow()</code></td></tr>
+  <tr><td><code>io.github.xiongke94.okdownload:filedownloader</code></td><td>okdownload-filedownloader/</td><td>兼容旧版 FileDownloader API</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="flow">2. 下载总流程</h2>
+<p>下面是一次异步下载 <code>task.enqueue(listener)</code> 经过的主要对象。线程分三层：调用线程只负责入队，<code>DownloadCall</code> 在调度器线程池里跑主流程，每个分块的 <code>DownloadChain</code> 在 Call 自己的线程池里并发执行，回调默认切回主线程。</p>
+
+<div class="figure">
+<svg viewBox="0 0 960 560" width="960" role="img" aria-label="下载时序图">
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+    <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+  </defs>
+  <!-- lifeline heads -->
+  <g font-size="13" font-weight="600" text-anchor="middle">
+    <rect class="box" x="10" y="10" width="120" height="40" rx="8"/><text x="70" y="35">DownloadTask</text>
+    <rect class="box" x="160" y="10" width="140" height="40" rx="8"/><text x="230" y="35">DownloadDispatcher</text>
+    <rect class="box alt" x="330" y="10" width="130" height="40" rx="8"/><text x="395" y="35">DownloadCall</text>
+    <rect class="box" x="490" y="10" width="130" height="40" rx="8"/><text x="555" y="35">DownloadChain ×N</text>
+    <rect class="box" x="650" y="10" width="140" height="40" rx="8"/><text x="720" y="35">MultiPointOutputStream</text>
+    <rect class="box ok" x="820" y="10" width="130" height="40" rx="8"/><text x="885" y="35">DownloadStore</text>
+  </g>
+  <g class="lane">
+    <line x1="70" y1="50" x2="70" y2="550"/><line x1="230" y1="50" x2="230" y2="550"/>
+    <line x1="395" y1="50" x2="395" y2="550"/><line x1="555" y1="50" x2="555" y2="550"/>
+    <line x1="720" y1="50" x2="720" y2="550"/><line x1="885" y1="50" x2="885" y2="550"/>
+  </g>
+  <g font-size="12">
+    <path class="edge" d="M70 80 H226" marker-end="url(#a2)"/><text x="148" y="74" text-anchor="middle">enqueue(task)</text>
+    <path class="edge" d="M230 104 q 26 0 26 14 q 0 14 -22 14" marker-end="url(#a2)"/><text x="262" y="112">检查已完成 / 冲突</text><text x="262" y="128">并发 ≤ 5 否则排队</text>
+    <path class="edge" d="M230 156 H391" marker-end="url(#a2)"/><text x="312" y="150" text-anchor="middle">线程池执行 Call</text>
+    <path class="edge" d="M395 186 H881" marker-end="url(#a2)"/><text x="640" y="180" text-anchor="middle">① get / createAndInsert(task) 读取或创建 BreakpointInfo</text>
+    <rect class="box warn" x="340" y="200" width="110" height="64" rx="6"/>
+    <text x="395" y="220" text-anchor="middle">② 远程检查</text><text x="395" y="237" text-anchor="middle" class="muted" font-size="11">ConnectTrial</text><text x="395" y="252" text-anchor="middle" class="muted" font-size="11">③④⑤⑥ 本地校验</text>
+    <path class="edge" d="M395 284 H551" marker-end="url(#a2)"/><text x="473" y="278" text-anchor="middle">⑦ 每个未完成块一条链</text>
+    <rect class="box" x="500" y="296" width="110" height="80" rx="6"/>
+    <text x="555" y="316" text-anchor="middle">连接拦截器链</text><text x="555" y="334" text-anchor="middle" class="muted" font-size="11">Range: bytes=x-y</text>
+    <text x="555" y="352" text-anchor="middle">读取拦截器链</text><text x="555" y="368" text-anchor="middle" class="muted" font-size="11">fetchProgress</text>
+    <path class="edge" d="M555 396 H716" marker-end="url(#a2)"/><text x="636" y="390" text-anchor="middle">write(blockIndex, bytes)</text>
+    <path class="edge accent" d="M720 426 H881" marker-end="url(#a3)"/><text x="802" y="420" text-anchor="middle" fill="var(--accent)">flush+sync 后</text><text x="802" y="444" text-anchor="middle" fill="var(--accent)" font-size="11">onSyncToFilesystemSuccess</text>
+    <path class="edge" d="M555 476 H399" marker-end="url(#a2)"/><text x="477" y="470" text-anchor="middle">所有块结束</text>
+    <path class="edge" d="M395 506 H881" marker-end="url(#a2)"/><text x="640" y="500" text-anchor="middle">⑨ onTaskEnd(cause) — COMPLETED 时删除断点</text>
+    <path class="edge" d="M395 536 H74" marker-end="url(#a2)"/><text x="232" y="530" text-anchor="middle">listener.taskEnd（主线程）</text>
+  </g>
+</svg>
+</div>
+<p class="caption">图中编号与下一节 <code>DownloadCall.execute()</code> 的步骤一一对应。</p>
+
+<h3 id="dispatcher">2.1 调度器 DownloadDispatcher</h3>
+<ul>
+  <li><strong>已完成检查</strong>（<code>inspectCompleted</code>）：任务设置了 <code>passIfAlreadyCompleted</code>（默认 <code>true</code>）且文件已存在时，直接回调 <code>COMPLETED</code>，不发请求。</li>
+  <li><strong>冲突检查</strong>（<code>inspectForConflict</code>）：同一个任务已经在等待或下载中，回调 <code>SAME_TASK_BUSY</code>；目标文件被另一个任务占用，回调 <code>FILE_BUSY</code>。</li>
+  <li><strong>并发控制</strong>：<code>maxParallelRunningCount</code> 默认 5，超出的放进 <code>readyAsyncCalls</code> 等待，按 <code>priority</code> 排序。</li>
+  <li><code>execute()</code> 是同步版本，在调用线程上直接跑 <code>DownloadCall</code>，不要在主线程用。</li>
+</ul>
+
+<h3 id="call">2.2 DownloadCall.execute() 九步</h3>
+<table>
+  <tr><th>#</th><th>步骤</th><th>说明</th><th>失败时</th></tr>
+  <tr><td>0</td><td>参数检查</td><td>URL 为空直接结束</td><td><span class="tag bad">ERROR</span></td></tr>
+  <tr><td>1</td><td>取/建断点信息</td><td><code>store.get(id)</code>，没有就 <code>createAndInsert(task)</code>（会写入 Room）</td><td><span class="tag bad">ERROR</span></td></tr>
+  <tr><td>2</td><td>远程检查</td><td><code>BreakpointRemoteCheck</code> 用 <code>ConnectTrial</code> 发一次试探请求（<code>Range: bytes=0-0</code>），拿到总长度、ETag、是否支持 Range、文件名</td><td>按异常类型分类</td></tr>
+  <tr><td>3</td><td>等待文件锁</td><td>确定了文件路径后，等待同一文件上的其他写入释放</td><td>—</td></tr>
+  <tr><td>4</td><td>复用断点</td><td><code>inspectAnotherSameInfo</code>：URL 和文件相同且空闲的旧断点可以复用</td><td>—</td></tr>
+  <tr><td>5</td><td>本地检查</td><td>支持续传时用 <code>BreakpointLocalCheck</code> 校验：文件是否存在、块信息是否完整、长度是否一致</td><td>转为从头下载</td></tr>
+  <tr><td>6</td><td>组装分块</td><td>无法续传时丢弃旧进度，<code>Util.assembleBlock</code> 重新切块，回调 <code>downloadFromBeginning</code></td><td>—</td></tr>
+  <tr><td>7</td><td>启动分块</td><td>每个没下完的块创建一条 <code>DownloadChain</code>，提交到线程池并等待全部完成</td><td>见第 4 节</td></tr>
+  <tr><td>8</td><td>前置条件重试</td><td>服务端返回 412（ETag 变了）时删掉断点，<strong>最多重试 1 次</strong>（<code>MAX_COUNT_RETRY_FOR_PRECONDITION_FAILED</code>）</td><td><span class="tag bad">ERROR</span></td></tr>
+  <tr><td>9</td><td>结束</td><td>根据 <code>DownloadCache</code> 的状态算出 <code>EndCause</code>，通知 store 和 listener</td><td>—</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="resume">3. 断点续传决策</h2>
+<p>任务每次启动都会走下面这棵判断树。只要有一处不满足，就丢掉本地进度，从头下载。</p>
+<div class="figure">
+<svg viewBox="0 0 900 470" width="900" role="img" aria-label="断点续传决策图">
+  <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+  <g font-size="13" text-anchor="middle">
+    <rect class="box" x="330" y="10" width="240" height="44" rx="22"/><text x="450" y="37" font-weight="600">任务开始（store 中有 BreakpointInfo）</text>
+    <path class="edge" d="M450 54 V80" marker-end="url(#a4)"/>
+    <polygon class="box warn" points="450,82 600,124 450,166 300,124"/><text x="450" y="120">远程检查：ConnectTrial</text><text x="450" y="138" font-size="11" class="muted">支持 Range 且 ETag/长度未变？</text>
+    <path class="edge" d="M600 124 H684" marker-end="url(#a4)"/><text x="650" y="116" font-size="12">否</text>
+    <rect class="box bad" x="686" y="98" width="200" height="52" rx="8"/><text x="786" y="120">从头下载</text><text x="786" y="138" font-size="10" class="muted">RESPONSE_ETAG_CHANGED 等</text>
+    <path class="edge" d="M450 166 V196" marker-end="url(#a4)"/><text x="462" y="186" font-size="12" text-anchor="start">是</text>
+    <polygon class="box warn" points="450,198 600,240 450,282 300,240"/><text x="450" y="236">本地检查：BreakpointLocalCheck</text><text x="450" y="254" font-size="11" class="muted">文件存在 · 块信息完整 · 未标脏</text>
+    <path class="edge" d="M600 240 H684" marker-end="url(#a4)"/><text x="650" y="232" font-size="12">否</text>
+    <rect class="box bad" x="686" y="214" width="200" height="52" rx="8"/><text x="786" y="236">丢弃进度并从头下载</text><text x="786" y="254" font-size="10" class="muted">FILE_NOT_EXIST / INFO_DIRTY 等</text>
+    <path class="edge" d="M450 282 V312" marker-end="url(#a4)"/><text x="462" y="302" font-size="12" text-anchor="start">是</text>
+    <rect class="box ok" x="330" y="314" width="240" height="52" rx="8"/><text x="450" y="336" font-weight="600">downloadFromBreakpoint</text><text x="450" y="354" font-size="11" class="muted">已下完的块跳过，其余从 currentOffset 续传</text>
+    <path class="edge" d="M450 366 V396" marker-end="url(#a4)"/>
+    <rect class="box" x="300" y="398" width="300" height="52" rx="8"/><text x="450" y="420">下载中收到 412 Precondition Failed</text><text x="450" y="438" font-size="11" class="muted">删除断点后重试 1 次，仍失败则 ERROR</text>
+    <path class="edge" d="M786 266 V300 Q786 340 754 340 H572" marker-end="url(#a4)"/>
+    <path class="edge" d="M886 124 Q 896 124 896 160 V330 Q896 340 880 340 H786" />
+    <text x="680" y="332" font-size="11" class="muted" text-anchor="middle">重新切块后进入下载</text>
+  </g>
+</svg>
+</div>
+<p class="caption">每个“否”分支都会调用 <code>fileStrategy.discardProcess(task)</code> 清掉旧文件，再 <code>assembleBlockAndCallbackFromBeginning</code>。</p>
+
+<!-- ============================================================ -->
+<h2 id="blocks">4. 分块与拦截器链</h2>
+<h3>4.1 分块数量</h3>
+<p>上游策略 <code>DownloadStrategy.determineBlockCount</code> 按文件大小决定连接数（任务设置了 <code>setConnectionCount</code> 时以它为准）：</p>
+<div class="figure">
+<svg viewBox="0 0 720 300" width="720" role="img" aria-label="分块数量柱状图">
+  <g font-size="12">
+    <line class="grid" x1="70" y1="240" x2="690" y2="240"/>
+    <line class="grid" x1="70" y1="200" x2="690" y2="200" stroke-dasharray="3 3"/>
+    <line class="grid" x1="70" y1="160" x2="690" y2="160" stroke-dasharray="3 3"/>
+    <line class="grid" x1="70" y1="120" x2="690" y2="120" stroke-dasharray="3 3"/>
+    <line class="grid" x1="70" y1="80" x2="690" y2="80" stroke-dasharray="3 3"/>
+    <line class="grid" x1="70" y1="40" x2="690" y2="40" stroke-dasharray="3 3"/>
+    <text x="60" y="244" text-anchor="end" class="muted">0</text>
+    <text x="60" y="204" text-anchor="end" class="muted">1</text>
+    <text x="60" y="164" text-anchor="end" class="muted">2</text>
+    <text x="60" y="124" text-anchor="end" class="muted">3</text>
+    <text x="60" y="84" text-anchor="end" class="muted">4</text>
+    <text x="60" y="44" text-anchor="end" class="muted">5</text>
+    <text x="22" y="140" text-anchor="middle" class="muted" transform="rotate(-90 22 140)">连接 / 分块数</text>
+    <!-- upstream bars -->
+    <rect class="bar" x="95"  y="200" width="40" height="40" rx="3"/>
+    <rect class="bar" x="215" y="160" width="40" height="80" rx="3"/>
+    <rect class="bar" x="335" y="120" width="40" height="120" rx="3"/>
+    <rect class="bar" x="455" y="80"  width="40" height="160" rx="3"/>
+    <rect class="bar" x="575" y="40"  width="40" height="200" rx="3"/>
+    <!-- forced single -->
+    <rect class="bar forced" x="139" y="200" width="22" height="40" rx="3"/>
+    <rect class="bar forced" x="259" y="200" width="22" height="40" rx="3"/>
+    <rect class="bar forced" x="379" y="200" width="22" height="40" rx="3"/>
+    <rect class="bar forced" x="499" y="200" width="22" height="40" rx="3"/>
+    <rect class="bar forced" x="619" y="200" width="22" height="40" rx="3"/>
+    <text x="128" y="260" text-anchor="middle">&lt; 1 MiB</text>
+    <text x="248" y="260" text-anchor="middle">1–5 MiB</text>
+    <text x="368" y="260" text-anchor="middle">5–50 MiB</text>
+    <text x="488" y="260" text-anchor="middle">50–100 MiB</text>
+    <text x="608" y="260" text-anchor="middle">≥ 100 MiB</text>
+    <rect class="bar" x="300" y="282" width="12" height="12" rx="2"/><text x="318" y="292">上游策略 determineBlockCount</text>
+    <rect class="bar forced" x="600" y="282" width="12" height="12" rx="2"/><text x="618" y="292">本仓库实际</text>
+  </g>
+</svg>
+</div>
+<div class="note"><strong>注意：</strong>本仓库提交 <code>75a826a</code>（"Fix download on targetSdk 29"）把 <code>Util.assembleBlock</code> 里的块数写死成了 <code>1</code>，所以<strong>实际总是单连接下载</strong>（橙色），上面的策略只用于从断点续传时已有的块信息。单测 <code>UtilTest.assembleBlock_multiBlock</code> 已按这个行为更新。如果要恢复多连接，把 <code>Util.java</code> 中 <code>final int blockCount = 1;</code> 改回调用 <code>determineBlockCount</code> 即可。</div>
+
+<h3>4.2 拦截器链</h3>
+<p>每个 <code>DownloadChain</code> 先跑连接链，拿到响应后再跑读取链。<code>RetryInterceptor</code> 和 <code>BreakpointInterceptor</code> 两条链都会经过。</p>
+<div class="figure">
+<svg viewBox="0 0 900 250" width="900" role="img" aria-label="拦截器链">
+  <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+  <g font-size="12" text-anchor="middle">
+    <text x="20" y="62" text-anchor="start" font-weight="600">连接</text>
+    <rect class="box" x="70" y="34" width="170" height="54" rx="8"/><text x="155" y="56" font-weight="600">RetryInterceptor</text><text x="155" y="74" class="muted" font-size="11">RetryException 时重连</text>
+    <rect class="box" x="270" y="34" width="170" height="54" rx="8"/><text x="355" y="56" font-weight="600">BreakpointInterceptor</text><text x="355" y="74" class="muted" font-size="11">校验响应长度/续传</text>
+    <rect class="box" x="470" y="34" width="170" height="54" rx="8"/><text x="555" y="56" font-weight="600">HeaderInterceptor</text><text x="555" y="74" class="muted" font-size="11">Range · If-Match · UA</text>
+    <rect class="box alt" x="670" y="34" width="200" height="54" rx="8"/><text x="770" y="56" font-weight="600">CallServerInterceptor</text><text x="770" y="74" class="muted" font-size="11">connection.execute()</text>
+    <path class="edge" d="M240 61 H266" marker-end="url(#a5)"/><path class="edge" d="M440 61 H466" marker-end="url(#a5)"/><path class="edge" d="M640 61 H666" marker-end="url(#a5)"/>
+    <text x="20" y="182" text-anchor="start" font-weight="600">读取</text>
+    <rect class="box" x="70" y="154" width="170" height="54" rx="8"/><text x="155" y="176" font-weight="600">RetryInterceptor</text><text x="155" y="194" class="muted" font-size="11">记录异常到 cache</text>
+    <rect class="box" x="270" y="154" width="170" height="54" rx="8"/><text x="355" y="176" font-weight="600">BreakpointInterceptor</text><text x="355" y="194" class="muted" font-size="11">循环读到块末尾</text>
+    <rect class="box ok" x="470" y="154" width="170" height="54" rx="8"/><text x="555" y="176" font-weight="600">FetchDataInterceptor</text><text x="555" y="194" class="muted" font-size="11">读 4 KiB → 写输出流</text>
+    <path class="edge" d="M240 181 H266" marker-end="url(#a5)"/><path class="edge" d="M440 181 H466" marker-end="url(#a5)"/>
+    <path class="edge" d="M770 88 V130 Q770 140 760 140 H160 Q155 140 155 150" marker-end="url(#a5)"/>
+    <text x="460" y="134" class="muted">得到 Connected（响应流）→ 回调 fetchStart</text>
+    <path class="edge" d="M640 181 H690" marker-end="url(#a5)"/><text x="760" y="178">MultiPointOutputStream</text><text x="760" y="196" class="muted" font-size="11">回调 fetchProgress</text>
+  </g>
+</svg>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="write">5. 写盘与断点持久化</h2>
+<p><code>MultiPointOutputStream</code> 为每个块维护一个输出流。数据先进缓冲区，满足阈值时 <code>flush</code> 并 <code>fsync</code> 到磁盘，<strong>只有确认落盘之后</strong>才把这一段长度记进 store（<code>onSyncToFilesystemSuccess</code>）。这样数据库里的进度永远不会超过磁盘上真实存在的数据。</p>
+<div class="figure">
+<svg viewBox="0 0 900 220" width="900" role="img" aria-label="写盘流程">
+  <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+  <g font-size="12" text-anchor="middle">
+    <rect class="box" x="10" y="70" width="140" height="60" rx="8"/><text x="80" y="95" font-weight="600">网络响应流</text><text x="80" y="113" class="muted" font-size="11">read 4 KiB</text>
+    <rect class="box" x="190" y="70" width="150" height="60" rx="8"/><text x="265" y="95" font-weight="600">块输出缓冲</text><text x="265" y="113" class="muted" font-size="11">flush 16 KiB</text>
+    <polygon class="box warn" points="460,52 560,100 460,148 360,100"/><text x="460" y="96">≥ 64 KiB 或</text><text x="460" y="112">≥ 2000 ms ?</text>
+    <rect class="box" x="600" y="70" width="130" height="60" rx="8"/><text x="665" y="95" font-weight="600">flush + fsync</text><text x="665" y="113" class="muted" font-size="11">后台 sync 线程</text>
+    <rect class="box ok" x="760" y="62" width="130" height="76" rx="8"/><text x="825" y="88" font-weight="600">DownloadStore</text><text x="825" y="106" class="muted" font-size="11">内存缓存 +</text><text x="825" y="122" class="muted" font-size="11">Room UPDATE block</text>
+    <path class="edge" d="M150 100 H186" marker-end="url(#a6)"/><path class="edge" d="M340 100 H356" marker-end="url(#a6)"/>
+    <path class="edge" d="M560 100 H596" marker-end="url(#a6)"/><text x="578" y="92">是</text>
+    <path class="edge" d="M730 100 H756" marker-end="url(#a6)"/>
+    <path class="edge" d="M460 148 V180 H265 V134" marker-end="url(#a6)"/><text x="362" y="174">否，继续累积</text>
+  </g>
+</svg>
+</div>
+<p class="caption">阈值都可在 <code>DownloadTask.Builder</code> 上改：<code>setReadBufferSize</code>（4096）、<code>setFlushBufferSize</code>（16384）、<code>setSyncBufferSize</code>（65536）、<code>setSyncBufferIntervalMillis</code>（2000）。</p>
+
+<h3>延迟入库（Remit）</h3>
+<p>默认使用的是 <code>RemitStoreOnSQLite</code>：任务开始后先<strong>只写内存</strong>，1500 ms 后如果任务还在跑，才把断点整体同步进数据库，之后的进度直接写库。很快就下完的小文件就不用碰数据库。任务失败或取消时会立刻把内存中的断点补写进库，完成时则删除断点。延迟时间可以通过 <code>RemitStoreOnSQLite.setRemitToDBDelayMillis(ms)</code> 修改。</p>
+
+<h3 id="room">5.1 Room 表结构（schema version 4）</h3>
+<p>表名、列名和旧版 <code>SQLiteOpenHelper</code> 完全一致，数据库文件也仍然是 <code>okdownload-breakpoint.db</code>。schema 导出在 <code>okdownload-breakpoint-sqlite/schemas/</code>。</p>
+<div class="figure">
+<svg viewBox="0 0 900 270" width="900" role="img" aria-label="Room 表结构">
+  <defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker></defs>
+  <g font-size="12">
+    <rect class="box alt" x="20" y="20" width="250" height="210" rx="8"/>
+    <text x="36" y="44" font-weight="700">breakpoint</text>
+    <text x="36" y="70">🔑 id  INTEGER</text><text x="36" y="92">url  TEXT NOT NULL</text><text x="36" y="114">etag  TEXT</text>
+    <text x="36" y="136">parent_path  TEXT NOT NULL</text><text x="36" y="158">filename  TEXT</text>
+    <text x="36" y="180">task_only_parent_path  INTEGER</text><text x="36" y="202">chunked  INTEGER</text>
+    <rect class="box alt" x="330" y="20" width="260" height="210" rx="8"/>
+    <text x="346" y="44" font-weight="700">block</text>
+    <text x="346" y="70">🔑 id  INTEGER AUTOINCREMENT</text><text x="346" y="92">breakpoint_id → breakpoint.id</text>
+    <text x="346" y="114">block_index  INTEGER</text><text x="346" y="136">start_offset  INTEGER (long)</text>
+    <text x="346" y="158">content_length  INTEGER (long)</text><text x="346" y="180">current_offset  INTEGER (long)</text>
+    <text x="346" y="206" class="muted" font-size="11">UNIQUE(breakpoint_id, block_index)</text>
+    <text x="346" y="222" class="muted" font-size="11">ON DELETE CASCADE</text>
+    <rect class="box" x="640" y="20" width="240" height="90" rx="8"/>
+    <text x="656" y="44" font-weight="700">okdownloadResponseFilename</text>
+    <text x="656" y="70">🔑 url  TEXT</text><text x="656" y="92">filename  TEXT NOT NULL</text>
+    <rect class="box" x="640" y="140" width="240" height="70" rx="8"/>
+    <text x="656" y="164" font-weight="700">taskFileDirty</text>
+    <text x="656" y="190">🔑 id  INTEGER</text>
+    <path class="edge accent" d="M330 88 H272" marker-end="url(#a7)"/>
+  </g>
+</svg>
+</div>
+<table>
+  <tr><th>Kotlin 类</th><th>职责</th></tr>
+  <tr><td><code>BreakpointEntities.kt</code></td><td>4 个 <code>@Entity</code>，以及和 <code>BreakpointInfo</code> / <code>BlockInfo</code> 的互相转换</td></tr>
+  <tr><td><code>BreakpointDao.kt</code></td><td>查询和增删改；<code>insert</code>、<code>remove</code>、<code>replaceIfExists</code> 是 <code>@Transaction</code></td></tr>
+  <tr><td><code>BreakpointDatabase.kt</code></td><td>Room 数据库、<code>LegacyMigration</code>（1/2/3 → 4）、未知版本时破坏式重建</td></tr>
+  <tr><td><code>BreakpointSQLiteHelper.kt</code></td><td>对外的 helper，方法签名与旧版一致，<code>BreakpointStoreOnSQLite</code> / <code>RemitStoreOnSQLite</code> 不需要改</td></tr>
+</table>
+
+<h3 id="migration">5.2 旧库自动迁移</h3>
+<p>老版本 App 升级后，Room 打开同一个数据库文件时会执行 <code>LegacyMigration</code>：</p>
+<ol>
+  <li>补建旧版本可能缺失的表：v1 没有 <code>okdownloadResponseFilename</code>，v1/v2 没有 <code>taskFileDirty</code>。</li>
+  <li>把 4 张旧表改名为 <code>*_legacy</code>，按 Room 的 schema 新建表。</li>
+  <li>复制数据：可空布尔列转成 0/1，<strong>丢弃孤儿块</strong>（对应的 breakpoint 不存在），同一块有重复记录时保留最新的一条。</li>
+  <li>删除 <code>*_legacy</code> 表。Room 随后校验 schema，迁移有误会直接暴露。</li>
+</ol>
+<div class="note info">迁移由单测 <code>LegacyMigrationTest</code> 覆盖：它用旧版的建表语句造出 v1 和 v3 数据库，再用 Room 打开并校验数据。断点数据本质上是续传缓存，遇到无法识别的版本（包括降级）会直接清空重建，最坏情况只是下次从头下载。</div>
+
+<!-- ============================================================ -->
+<h2 id="callbacks">6. 回调与结束原因</h2>
+<p><code>DownloadListener</code> 的完整回调顺序如下（默认在主线程回调；<code>setAutoCallbackToUIThread(false)</code> 可以改为在下载线程回调）：</p>
+<div class="figure">
+<svg viewBox="0 0 920 150" width="920" role="img" aria-label="回调顺序">
+  <defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+  <g font-size="11" text-anchor="middle">
+    <rect class="box" x="4" y="20" width="90" height="40" rx="6"/><text x="49" y="44">taskStart</text>
+    <rect class="box" x="112" y="20" width="110" height="40" rx="6"/><text x="167" y="37">connectTrial</text><text x="167" y="51">Start / End</text>
+    <rect class="box warn" x="240" y="14" width="140" height="52" rx="6"/><text x="310" y="34">downloadFromBeginning</text><text x="310" y="50" class="muted">或 FromBreakpoint</text>
+    <rect class="box" x="398" y="20" width="100" height="40" rx="6"/><text x="448" y="37">connectStart</text><text x="448" y="51">/ connectEnd</text>
+    <rect class="box" x="516" y="20" width="84" height="40" rx="6"/><text x="558" y="44">fetchStart</text>
+    <rect class="box alt" x="618" y="20" width="100" height="40" rx="6"/><text x="668" y="44">fetchProgress ×n</text>
+    <rect class="box" x="736" y="20" width="80" height="40" rx="6"/><text x="776" y="44">fetchEnd</text>
+    <rect class="box ok" x="834" y="20" width="80" height="40" rx="6"/><text x="874" y="44">taskEnd</text>
+    <path class="edge" d="M94 40 H108" marker-end="url(#a8)"/><path class="edge" d="M222 40 H236" marker-end="url(#a8)"/>
+    <path class="edge" d="M380 40 H394" marker-end="url(#a8)"/><path class="edge" d="M498 40 H512" marker-end="url(#a8)"/>
+    <path class="edge" d="M600 40 H614" marker-end="url(#a8)"/><path class="edge" d="M718 40 H732" marker-end="url(#a8)"/>
+    <path class="edge" d="M816 40 H830" marker-end="url(#a8)"/>
+    <path d="M398 74 H816" class="edge" stroke-dasharray="4 3"/><text x="607" y="92" class="muted">每个块各走一遍（带 blockIndex）</text>
+    <text x="460" y="130" class="muted">DownloadListener1~4 / 4WithSpeed 是在此基础上的简化封装：只关心进度、需要分块进度或需要速度时选用。</text>
+  </g>
+</svg>
+</div>
+<table>
+  <tr><th>EndCause</th><th>含义</th><th>realCause</th></tr>
+  <tr><td><span class="tag ok">COMPLETED</span></td><td>下载完成，断点已从库中删除</td><td>null</td></tr>
+  <tr><td><span class="tag info">CANCELED</span></td><td>调用了 <code>cancel()</code>，断点保留，下次可续传</td><td>null</td></tr>
+  <tr><td><span class="tag bad">ERROR</span></td><td>网络、IO、服务端或前置条件错误</td><td>具体异常</td></tr>
+  <tr><td><span class="tag warn">FILE_BUSY</span></td><td>另一个任务正在写同一个文件</td><td>null</td></tr>
+  <tr><td><span class="tag warn">SAME_TASK_BUSY</span></td><td>同一个任务已在队列或运行中</td><td>null</td></tr>
+  <tr><td><span class="tag bad">PRE_ALLOCATE_FAILED</span></td><td>磁盘剩余空间不够预分配</td><td><code>PreAllocateException</code></td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="usage">7. 怎么使用</h2>
+
+<h3 id="deps">7.1 引入依赖</h3>
+<p>已配置三种渠道，坐标如下（发布步骤见 <a href="publishing.md">docs/publishing.md</a>）：</p>
+<table>
+  <tr><th>渠道</th><th>仓库</th><th>坐标</th></tr>
+  <tr><td>JitPack</td><td><code>maven("https://jitpack.io")</code></td><td><code>com.github.XiongKe94.okdownload:&lt;模块&gt;:&lt;tag&gt;</code></td></tr>
+  <tr><td>Maven Central</td><td><code>mavenCentral()</code></td><td><code>io.github.xiongke94.okdownload:&lt;模块&gt;:2.0.0</code></td></tr>
+  <tr><td>本地 Maven</td><td><code>mavenLocal()</code></td><td>同 Maven Central，先执行 <code>./gradlew publishToMavenLocal</code></td></tr>
+</table>
+<pre><code>// app/build.gradle.kts（以 JitPack 为例）
+dependencies {
+    implementation("com.github.XiongKe94.okdownload:okdownload:2.0.0")
+    implementation("com.github.XiongKe94.okdownload:sqlite:2.0.0")   // Room 断点持久化（推荐）
+    implementation("com.github.XiongKe94.okdownload:okhttp:2.0.0")   // OkHttp 连接（推荐）
+    implementation("com.github.XiongKe94.okdownload:ktx:2.0.0")      // Kotlin / 协程 / Flow 扩展
+}</code></pre>
+<p>要求：<strong>minSdk 24</strong>、Java 17。<code>sqlite</code> 和 <code>okhttp</code> 自带 consumer ProGuard 规则，开启 R8 后不需要再手动添加 keep。</p>
+
+<h3 id="java">7.2 Java 基础用法</h3>
+<pre><code>DownloadTask task = new DownloadTask.Builder(url, parentDir)
+        .setFilename("app.apk")                // 不设置则从响应头/URL 推断
+        .setMinIntervalMillisCallbackProcess(300)  // 进度回调最小间隔
+        .setPassIfAlreadyCompleted(false)      // 已存在也重新下载
+        .build();
+
+task.enqueue(new DownloadListener1() {
+    @Override public void taskStart(@NonNull DownloadTask task, @NonNull Listener1Assist.Listener1Model model) { }
+    @Override public void retry(@NonNull DownloadTask task, @NonNull ResumeFailedCause cause) { }
+    @Override public void connected(@NonNull DownloadTask task, int blockCount, long currentOffset, long totalLength) { }
+    @Override public void progress(@NonNull DownloadTask task, long currentOffset, long totalLength) {
+        // 主线程，直接更新 UI
+    }
+    @Override public void taskEnd(@NonNull DownloadTask task, @NonNull EndCause cause,
+                                  @Nullable Exception realCause, @NonNull Listener1Assist.Listener1Model model) { }
+});
+
+task.cancel();                                     // 取消，保留断点
+StatusUtil.Status status = StatusUtil.getStatus(task);     // 查询状态
+BreakpointInfo info = StatusUtil.getCurrentInfo(task);     // 查询已下载进度</code></pre>
+
+<h3>批量 / 队列</h3>
+<pre><code>DownloadContext context = new DownloadContext.QueueSet()
+        .setParentPathFile(parentDir)
+        .setMinIntervalMillisCallbackProcess(150)
+        .commit()
+        .bind(url1).bind(url2).bind(url3)  // 也可以 bindSetTask(task)
+        .build();
+context.startOnSerial(listener);   // 串行；startOnParallel(listener) 为并行
+context.stop();</code></pre>
+
+<h3 id="kotlin">7.3 Kotlin 协程</h3>
+<pre><code>// DSL 风格监听器：只写关心的回调
+task.enqueue1(
+    progress = { _, current, total -> updateProgress(current, total) }
+) { _, cause, realCause, _ -> onEnd(cause, realCause) }
+
+// 挂起直到结束；协程被取消时会自动 task.cancel()
+viewModelScope.launch {
+    val result = task.await()
+    if (result.becauseOfCompleted()) { /* 成功 */ }
+}</code></pre>
+
+<h3 id="compose">7.4 Jetpack Compose（新增 <code>progressFlow()</code>）</h3>
+<pre><code>class DownloadViewModel(app: Application) : ViewModel() {
+    private val task = DownloadTask.Builder(URL, app.filesDir).setFilename("a.apk").build()
+
+    private val _progress = MutableStateFlow(0f)
+    val progress: StateFlow&lt;Float&gt; = _progress
+
+    fun start() {
+        task.enqueue2 { _, cause, _ -> /* 结束 */ }      // 1. 先启动
+        viewModelScope.launch {                          // 2. 再收集进度
+            task.progressFlow().collect { _progress.value = it.progress() }
+        }
+    }
+
+    override fun onCleared() = task.cancel()
+}
+
+@Composable
+fun DownloadScreen(vm: DownloadViewModel = viewModel()) {
+    val progress by vm.progress.collectAsStateWithLifecycle()
+    LinearProgressIndicator(progress = { progress })
+    Button(onClick = vm::start) { Text("Start") }
+}</code></pre>
+<div class="note"><code>progressFlow()</code> <strong>必须在 enqueue 之后收集</strong>。它的工作方式是在任务当前的 listener 外面“旁听”：
+<ul style="margin:6px 0 0">
+  <li>原 listener 照常收到全部回调，<strong>包括进度</strong>。这一点和 <code>spChannel()</code> 不同，后者会截走进度回调。</li>
+  <li>多个收集者可以同时观察同一个任务。</li>
+  <li>停止收集（协程取消）时会还原原来的 listener。</li>
+  <li>任务结束时 flow 自动完成；如果开始收集时任务已经不在等待或运行中，flow 会立刻完成。</li>
+</ul></div>
+
+<h3 id="config">7.5 全局配置（可选）</h3>
+<pre><code>// Application.onCreate 中，第一次使用 OkDownload.with() 之前
+OkDownload.setSingletonInstance(
+    new OkDownload.Builder(context)
+        .connectionFactory(new DownloadOkHttp3Connection.Factory().setBuilder(okHttpBuilder))
+        .downloadStore(Util.createDefaultDatabase(context))   // 默认就是 Room store
+        .build());
+
+DownloadDispatcher.setMaxParallelRunningCount(3);   // 最大并行任务数，默认 5
+RemitStoreOnSQLite.setRemitToDBDelayMillis(3000);    // 延迟入库时间，默认 1500 ms
+Util.enableConsoleLog();                              // 打开调试日志</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="fixes">8. 本次修复的 Bug</h2>
+<p>下面是在升级和两轮代码审查（库代码由我自查，示例 App 由独立审查代理检查）中发现并修复的问题。<span class="tag bad">旧 Bug</span> 是老代码本来就有的，<span class="tag warn">新问题</span> 是新代码在审查中发现、已在提交前修掉的。</p>
+<table>
+  <tr><th style="width:120px">类型</th><th>问题</th><th>后果</th><th>修复</th></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td>读取块信息时用 <code>cursor.getInt()</code> 读 <code>start_offset</code> / <code>content_length</code> / <code>current_offset</code></td>
+      <td>文件超过 2 GiB 时偏移量溢出，进程重启后续传位置错误</td>
+      <td>Room 实体用 <code>Long</code>。新增单测 <code>insert_keepsOffsetsLargerThanInt</code>（5 GiB）</td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td><code>onUpgrade</code> 只在 <code>1 → 2</code> 时建 <code>okdownloadResponseFilename</code> 表</td>
+      <td>从 v1 直接升到 v3 的用户没有这张表，一用到就抛 <code>no such table</code></td>
+      <td><code>LegacyMigration</code> 会补建缺失的表。单测 <code>migrateFromVersion1_missingTables</code></td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td><code>insert()</code> 先插块再插断点，没有事务；<code>loadToCache</code> 把所有同 id 的块都挂上</td>
+      <td>断点插入失败时留下孤儿块，下次同 id 的任务会多出重复或错误的块</td>
+      <td>DAO 的 <code>insert</code> 在一个事务里先删旧块、插断点、再插块；块表有外键级联和 <code>UNIQUE(breakpoint_id, block_index)</code>；迁移时丢弃孤儿块</td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td><code>RemitStoreOnSQLite.syncCacheToDB(id)</code> 先删后插，分成两步执行</td>
+      <td>两步之间进程崩溃会丢掉断点，下次只能从头下</td>
+      <td>放进同一个 <code>runInTransaction</code> 中</td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td>块按表里的物理顺序拼回 <code>BreakpointInfo</code></td>
+      <td>依赖插入顺序，顺序乱了块索引就会错位</td>
+      <td>查询带 <code>ORDER BY breakpoint_id, block_index</code></td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td>sample 的 <code>network_security_config</code> 只放行 3 个 http 域名</td>
+      <td>targetSdk 28+ 下 Bunch / Queue 示例的大部分 http 地址会被系统拦截</td>
+      <td>sample 改为允许明文 http（仅示例 App）</td></tr>
+  <tr><td><span class="tag warn">新问题</span></td>
+      <td>新增的 <code>progressFlow()</code>：任务结束后才开始收集；取消收集后不还原 listener；第二个收集者会截走第一个的进度</td>
+      <td>flow 永远不会完成；listener 层层堆积；第一个界面的进度卡住</td>
+      <td>改为“旁听”式包装：全部回调转发给原 listener，取消时还原，任务不在运行时立即完成。新增 4 个单测 <code>DownloadTaskFlowTest</code></td></tr>
+  <tr><td><span class="tag warn">新问题</span></td>
+      <td>Room 版 <code>updateInfo</code> 先构造实体，再判断记录是否存在</td>
+      <td>对从未入库的断点做无谓的转换，<code>parentFile</code> 为 null 时会 NPE（旧版先判断存在性）</td>
+      <td>恢复旧顺序：不存在直接返回</td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td>单任务示例结束时显示的平均速度</td>
+      <td>进度回调被 <code>spChannel()</code> 截走，速度计算器拿不到数据，总是显示约 0 B/s</td>
+      <td><code>progressFlow()</code> 不再截走进度；示例改用自己的 <code>SpeedCalculator</code>，续传时以已有进度为起点</td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td>通知栏示例：多个下载线程同时修改同一个 <code>NotificationCompat.Builder</code></td>
+      <td>通知文字和进度可能互相串，极端情况下 <code>build()</code> 会出错</td>
+      <td>修改 builder 和 <code>notify</code> 都在同一把锁里进行</td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td>通知栏示例进度用 <code>toInt()</code> 计算</td>
+      <td>超过 2 GiB 时溢出；chunked 响应（长度未知）时传入 <code>setProgress(-1, …)</code></td>
+      <td>改为千分比，长度未知时显示不确定进度条</td></tr>
+  <tr><td><span class="tag warn">新问题</span></td>
+      <td>通知栏示例改成在 Manifest 中注册取消 Receiver 后，进程被杀的情况</td>
+      <td>“下载中”的通知残留，划不掉，点取消也没有反应</td>
+      <td>取消时总是根据任务 id 清掉通知；重新进入页面时如果任务不在运行，也会清掉残留通知</td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td>分块进度示例的“相同任务 / 相同文件”附加任务</td>
+      <td>离开页面后仍在后台下载，并可能覆盖目标文件</td>
+      <td>保存附加任务的引用，页面销毁时一起取消</td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td>批量 / 队列示例在主线程删除近千个文件</td>
+      <td>界面卡顿，存储较慢的设备上可能 ANR</td>
+      <td>放到 <code>Dispatchers.IO</code> 执行</td></tr>
+  <tr><td><span class="tag bad">旧 Bug</span></td>
+      <td>批量示例：重新开始时没有清空进度槽；续传任务的进度起点按 0 计算</td>
+      <td>残留旧进度条；续传时速度瞬间飙高</td>
+      <td>开始时重置进度槽，在 <code>connected</code> 回调里记录起始偏移</td></tr>
+  <tr><td><span class="tag warn">新问题</span></td>
+      <td>打开 GitHub 链接、Content Uri 选择文件</td>
+      <td>设备上没有浏览器或文件选择器时抛出 <code>ActivityNotFoundException</code>，App 崩溃</td>
+      <td>捕获异常并用 Snackbar 提示</td></tr>
+</table>
+
+<h3>测试</h3>
+<p>升级测试依赖（Mockito 5、Robolectric 4.18、OkHttp 5）后，调整了 8 个依赖旧行为的测试，例如 Robolectric 不再提供 API 21、<code>doThrow(InterruptedException.class)</code> 在 Mockito 5 中被禁止、OkHttp 5 的 <code>ResponseBody.byteStream()</code> 改为 final。目前所有模块的单元测试都能通过：</p>
+<pre><code>./gradlew test        # 全部模块单测
+./gradlew :sqlite:testDebugUnitTest   # 只跑 Room 存储 + 迁移测试</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="upgrade">9. 升级改动清单</h2>
+<table>
+  <tr><th>项目</th><th>旧</th><th>新</th></tr>
+  <tr><td>Gradle</td><td>5.4.1，Groovy 脚本</td><td>9.3.1，Kotlin DSL + <code>gradle/libs.versions.toml</code>，开启配置缓存</td></tr>
+  <tr><td>AGP / Kotlin</td><td>3.5.2 / 1.3.x + kotlin-android 插件</td><td>9.1.0（内置 Kotlin）/ 2.3.21，KSP 2.3.16</td></tr>
+  <tr><td>SDK</td><td>compile/target 29，min 14</td><td>compile/target 37，min 24，Java 17</td></tr>
+  <tr><td>支持库</td><td><code>android.support.*</code></td><td>AndroidX（<code>androidx.annotation</code>）</td></tr>
+  <tr><td>断点存储</td><td>手写 <code>SQLiteOpenHelper</code></td><td><strong>Room 2.8.5</strong>，导出 schema，自动迁移</td></tr>
+  <tr><td>OkHttp / 协程</td><td>3.9.1 / 1.3.1</td><td>5.5.1 / 1.11.0</td></tr>
+  <tr><td>Sample</td><td>多 Activity + anko + XML</td><td>单 Activity + Jetpack Compose + Material 3</td></tr>
+  <tr><td>发布</td><td>bintray / <code>uploadArchives</code></td><td>vanniktech maven-publish 插件：JitPack / Maven Central / 本地 Maven，在根目录 <code>build.gradle.kts</code> 统一配置</td></tr>
+  <tr><td>CI</td><td>Travis + okcheck</td><td>GitHub Actions：<code>.github/workflows/build.yml</code></td></tr>
+  <tr><td>移除</td><td colspan="2"><code>benchmark</code> 模块（只是空壳）、dokka、okcheck、codecov 脚本、<code>deploy-snapshot.sh</code></td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="caveats">10. 已知注意事项</h2>
+<ul>
+  <li><strong>强制单连接</strong>：见 4.1，这是 fork 里有意保留的行为。</li>
+  <li><strong>API 变更</strong>：<code>BreakpointSQLiteHelper</code> 不再继承 <code>SQLiteOpenHelper</code>，没有 <code>getWritableDatabase()</code>；<code>BlockInfoRow</code> / <code>BreakpointInfoRow</code> 已删除。如果业务代码直接用了这些类，需要改为通过 <code>DownloadStore</code> 接口访问。</li>
+  <li><strong>主线程查询</strong>：为了保持旧行为（<code>OkDownload.with()</code> 首次调用时同步加载断点），Room 开启了 <code>allowMainThreadQueries()</code>。断点很多时，建议在后台线程提前调用一次 <code>OkDownload.with()</code>。</li>
+  <li><strong>降级</strong>：从 2.0 降回 1.x 时，旧的 helper 会看到 Room 的表结构；表名和列名是兼容的，但不保证完全无误。</li>
+  <li><strong>Sample 只做了编译和单元测试验证</strong>，还没有在真机上跑过。</li>
+  <li><strong>发布</strong>：Maven Central 的 groupId 必须是你验证过的命名空间，所以从 <code>com.liulishuo.okdownload</code> 改成了 <code>io.github.xiongke94.okdownload</code>，代码包名不变。详见 <a href="publishing.md">publishing.md</a>。</li>
+</ul>
+
+<p class="caption" style="margin-top:48px">本文档对应仓库 <code>okdownload</code> 2.0.0。源码路径都是相对仓库根目录的。</p>
+</main>
+</div>
+</body>
+</html>

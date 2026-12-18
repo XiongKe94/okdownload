@@ -16,9 +16,8 @@
 
 package com.liulishuo.okdownload.core.breakpoint;
 
-import android.database.sqlite.SQLiteDatabase;
-import android.support.annotation.NonNull;
-import android.support.annotation.Nullable;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.liulishuo.okdownload.DownloadTask;
 import com.liulishuo.okdownload.OkDownload;
@@ -139,26 +138,24 @@ public class RemitStoreOnSQLite implements RemitSyncExecutor.RemitAgent, Downloa
     }
 
     // following accept database operation what is controlled by helper.
-    @Override public void syncCacheToDB(List<Integer> idList) throws IOException {
-        final SQLiteDatabase database = sqLiteHelper.getWritableDatabase();
-        database.beginTransaction();
-        try {
+    @Override public void syncCacheToDB(final List<Integer> idList) throws IOException {
+        sqLiteHelper.runInTransaction(() -> {
             for (Integer id : idList) {
                 syncCacheToDB(id);
             }
-            database.setTransactionSuccessful();
-        } finally {
-            database.endTransaction();
-        }
+        });
     }
 
-    @Override public void syncCacheToDB(int id) throws IOException {
-        sqLiteHelper.removeInfo(id);
+    @Override public void syncCacheToDB(final int id) throws IOException {
+        // remove + insert atomically, so a crash in between can't lose the stored breakpoint.
+        sqLiteHelper.runInTransaction(() -> {
+            sqLiteHelper.removeInfo(id);
 
-        final BreakpointInfo info = sqliteCache.get(id);
-        if (info == null || info.getFilename() == null || info.getTotalOffset() <= 0) return;
+            final BreakpointInfo info = sqliteCache.get(id);
+            if (info == null || info.getFilename() == null || info.getTotalOffset() <= 0) return;
 
-        sqLiteHelper.insert(info);
+            sqLiteHelper.insert(info);
+        });
     }
 
     @Override public void removeInfo(int id) {

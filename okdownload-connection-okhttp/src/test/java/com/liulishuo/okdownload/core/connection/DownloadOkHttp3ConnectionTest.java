@@ -36,7 +36,6 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
-import okio.BufferedSource;
 
 import static org.assertj.core.api.Java6Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -123,10 +122,8 @@ public class DownloadOkHttp3ConnectionTest {
                 .body(body).build();
         when(call.execute()).thenReturn(response);
 
-        final BufferedSource source = mock(BufferedSource.class);
-        when(body.source()).thenReturn(source);
         final InputStream expectedInputStream = mock(InputStream.class);
-        when(source.inputStream()).thenReturn(expectedInputStream);
+        when(body.byteStream()).thenReturn(expectedInputStream);
 
         connection.execute();
 

@@ -21,7 +21,7 @@ import org.junit.Test;
 
 import static org.assertj.core.api.Java6Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -58,7 +58,9 @@ public class NamedRunnableTest {
 
     @Test
     public void run_interrupt() throws InterruptedException {
-        doThrow(InterruptedException.class).when(runnable).execute();
+        doAnswer(invocation -> {
+            throw new InterruptedException();
+        }).when(runnable).execute();
 
         runnable.run();
         verify(runnable).execute();

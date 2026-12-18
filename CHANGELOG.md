@@ -1,119 +1,145 @@
+### 2.0.0
+
+_2026-12-18_
+
+#### 破坏性变更
+
+- 迁移到 AndroidX（`androidx.annotation`），minSdk 24，compileSdk/targetSdk 37，Java 17。
+- 构建升级到 Gradle 9.3.1 + AGP 9.1（内置 Kotlin 2.3），改用 Kotlin DSL 和版本目录（`gradle/libs.versions.toml`）。
+- `okdownload-breakpoint-sqlite` 改为基于 Room 实现（仍使用同一个 `okdownload-breakpoint.db` 文件）。已有的断点数据会自动从旧版数据库结构（版本 1..3）迁移到 Room 版本 4。移除了 `BlockInfoRow` / `BreakpointInfoRow`。
+- 发布改用 `maven-publish`（`./gradlew publishToMavenLocal`），移除了 bintray / `uploadArchives` 脚本。
+- Maven 坐标变更为 `io.github.xiongke94.okdownload:<module>`（Maven Central）/ `com.github.XiongKe94.okdownload:<module>`（JitPack），详见 `docs/publishing.md`。
+
+#### 新特性
+
+- kotlin enhance 库新增 `DownloadTask.progressFlow()`（Kotlin `Flow`），便于在 Jetpack Compose 中使用。
+- `sqlite` 和 `okhttp` 构件现在自带 consumer ProGuard 规则。
+- 分块偏移量改为以 `long` 存储（此前超过 2 GiB 的偏移量在读回时会被截断）。
+- 示例应用使用 Jetpack Compose 和 Material 3 重写。
+
+#### 问题修复
+
+- `progressFlow()` 现在只“旁听”任务：原有监听器仍能收到进度回调；支持多个收集者同时收集；停止收集后会恢复原有监听器；任务未在运行时会立即结束。
+- sqlite 中 `syncCacheToDB(id)` 的删除 + 插入操作现在在同一个事务中执行。
+- 旧版数据库从版本 1 升级到 3 时遗漏了响应文件名表，现在由 Room 迁移负责创建。
+- 迁移过程中会丢弃孤立的和重复的分块记录。
+
 ### 1.0.7
 
 _2019-11-24_
 
-#### Feature
+#### 新特性
 
-- Adapter `FileDownloader` 1.7.7
-- Public `OkDownloadProvider#context` because it is `null` on non-main process
+- 适配 `FileDownloader` 1.7.7
+- 公开 `OkDownloadProvider#context`，因为它在非主进程中为 `null`
 
 ### 1.0.6
 
 _2019-10-30_
 
-#### Feature
+#### 新特性
 
-- Add kotlin enhance the library to make OkDownload more concise.
+- 新增 kotlin enhance 库，让 OkDownload 的使用更简洁。
 
-#### Bug Fix
+#### 问题修复
 
-- Fix cannot read instance length with range 0-0 and response code 200. closes #256
-- Fix `ConcurrentModificationException` in `DownloadCall`. closes #304
+- 修复响应码为 200 且 range 为 0-0 时无法读取实例长度（instance length）的问题。
+- 修复 `DownloadCall` 中的 `ConcurrentModificationException`。
 
 ### 1.0.5
 
 _2018-11-05_
 
-#### Bug Fix
+#### 问题修复
 
-- Fix `The current offset on block-info isn't update correct, x != y on z` issue which because of syncRunnable finished unexpected. closes #129
-- Fix progress don't start from breakpoint when restart paused task and using the `filedownloader-api` wrapper. closes #154
-- Fix small possibility of raising NPE issue when using `DownloadListener1`. closes #89
-- Fix directory traversal vulnerability. closes #83
-- Fix small posibility can make output-streams leak.
-- Fix preallocation operation is not work issue. refs #162
-- Fix small possibility of raising NEP in `Listener4SpeedAssistExtend`. closes #121
-- Fix http-redirection can't be handled on the default download-conneciton issue. 
+- 修复因 syncRunnable 意外结束导致的 `The current offset on block-info isn't update correct, x != y on z` 问题。
+- 修复使用 `filedownloader-api` 包装层时，重新启动已暂停的任务后进度没有从断点处开始的问题。
+- 修复使用 `DownloadListener1` 时小概率抛出 NPE 的问题。
+- 修复目录遍历漏洞。
+- 修复小概率导致输出流泄漏的问题。
+- 修复预分配操作不生效的问题。
+- 修复 `Listener4SpeedAssistExtend` 中小概率抛出 NPE 的问题。
+- 修复默认下载连接无法处理 HTTP 重定向的问题。
 
 ### 1.0.4
 
 _2018-08-08_
 
-#### Feature
+#### 新特性
 
-- Provide the filedownloader interface wrapper for okdownload.
+- 为 okdownload 提供 filedownloader 接口包装层。
 
-#### Bug Fix
+#### 问题修复
 
-- Fix unexpected response header field `content-length` raise `NumberFormatException`. closes #107
-- Fix first download for a resource and kill the process within 1.5s after task is started, then launch process again the wrong complete status raise issue. closes #82
-- Fix recieve `task-busy` status with `taskEnd` callback when invoke enqueue task instantly on the `taskEnd` callback synchronize.
+- 修复响应头字段 `content-length` 异常时抛出 `NumberFormatException` 的问题。
+- 修复首次下载某资源时，在任务启动后 1.5 秒内杀死进程、再重新启动进程后出现错误的完成状态的问题。
+- 修复在 `taskEnd` 回调中同步立即 enqueue 任务时，会收到 `task-busy` 状态的 `taskEnd` 回调的问题。
 
 ### 1.0.3
 
 _2018-05-16_
 
-#### Feature
+#### 新特性
 
-- Discard the breakpoint when the response instance-length is changed. refs #31
-- Cover the case of resource content-length is changed between block-connection and trial-connection for single-block task. refs #31
-- Add default user-agent when there isn't any user-agent provide
-- Cover the special case of backend response 416 on trial-connect because of range:0-0 but values is valid on response header. refs #55
+- 当响应的实例长度（instance-length）发生变化时丢弃断点。
+- 覆盖单分块任务中资源的 content-length 在分块连接与试探连接之间发生变化的情况。
+- 未提供 user-agent 时添加默认 user-agent。
+- 覆盖后端在试探连接时因 range:0-0 返回 416、但响应头中的值仍然有效的特殊情况。
 
-#### Bug Fix
+#### 问题修复
 
-- Release connection for all cases of download-chain finish
-- Fix progress callbacks is missing for DownloadListener1, DownloadListener4, DownloadListener4WithSpeed when you re-attach one of them to UnifiedListenerManager manually. refs #52
+- 在下载链结束的所有情况下都释放连接。
+- 修复手动将 DownloadListener1、DownloadListener4、DownloadListener4WithSpeed 之一重新绑定到 UnifiedListenerManager 后丢失进度回调的问题。
 
 ### 1.0.2
 
 _2018-04-28_
 
-#### Feature
+#### 新特性
 
-- Change the default sync buffer interval millisecond from 3000 to 2000, because the default value also 2000ms on download-provider.
-- Carry the user set header fields on trial-connection also. refs #42
-- Support set connection count through `DownloadTask.Builder#setConnectionCount`. refs #31
-- Support set pre-allocate-length through `DownloadTask.Builder#setPreAllocateLength` refs #31
+- 将默认的同步缓冲间隔从 3000 毫秒改为 2000 毫秒，与 download-provider 的默认值保持一致。
+- 试探连接时也携带用户设置的请求头字段。
+- 支持通过 `DownloadTask.Builder#setConnectionCount` 设置连接数。
+- 支持通过 `DownloadTask.Builder#setPreAllocateLength` 设置预分配长度。
 
-#### Stability
+#### 稳定性
 
-- Using the more stability design to ensure there is only one thread operates with output-stream and ensure close output-stream after the last operation for one task's output-stream. refs #39 
+- 采用更稳定的设计，确保每个任务只有一个线程操作输出流，并在对该任务输出流的最后一次操作之后再关闭输出流。
 
-#### Bug Fix
+#### 问题修复
 
-- End the store-info operation after output-stream real finished instead of on download-dispatcher for each task. refs #39
-- Fix exception isn't the real one when creating a task with wrong params. refs #41
-- Fix the remit optimize isn't effective on remit-database when the task is canceled within remit-delay-time.
-- Fix the illegal runtime exception is raised when download chunked resources. refs #35
-- Fix the result of `getTotalOffset` and `getTotalLength` isn't right on `BreakpointInfo` when chunked resource completed download. refs #35
-- Fix can't resume when the file length is larger than current response instant-length because of the old file isn't delete when the file is dirty.
+- 每个任务的保存信息操作改为在输出流真正结束之后再完成，而不是在 download-dispatcher 上完成。
+- 修复使用错误参数创建任务时抛出的异常并非真实异常的问题。
+- 修复任务在 remit-delay-time 内被取消时，remit 优化在 remit 数据库上不生效的问题。
+- 修复下载 chunked 资源时抛出非法运行时异常的问题。
+- 修复 chunked 资源下载完成后 `BreakpointInfo` 上 `getTotalOffset` 和 `getTotalLength` 结果不正确的问题。
+- 修复由于脏文件中的旧文件未被删除，当文件长度大于当前响应实例长度时无法续传的问题。
 
 ### 1.0.1
 
 _2018-04-20_
 
-#### Feature
+#### 新特性
 
-- Support get info reference from task reference because after task completed we delete info from the cache for health lifecycle but people may need info reference for the task
-- Add `taskDownloadFromBreakpoint` and `taskDownloadFromBeginning` for `DownloadMonitor`
-- Use exactly range even for the last block to cover the case of some resource response unexpected content range when request range is to end. closes #17
-- Support `taskEnd` on `DownloadContextListener` which will carry back how many counts remain after this callback
-- Support cancel task just used its id. closes #30
+- 支持通过任务引用获取信息（info）引用：任务完成后，为保证生命周期健康，会从缓存中删除该信息，但使用者可能仍需要该任务的信息引用。
+- 为 `DownloadMonitor` 新增 `taskDownloadFromBreakpoint` 和 `taskDownloadFromBeginning`。
+- 最后一个分块也使用精确的 range，以覆盖某些资源在请求 range 到末尾时返回非预期 content range 的情况。
+- `DownloadContextListener` 支持 `taskEnd`，回调中会带回此次回调后剩余的任务数。
+- 支持仅通过任务 id 取消任务。
 
-#### Stability
+#### 稳定性
 
-- Cover the case of the length of the local file is larger than the total length of info for the `BreakpointLocalCheck`
+- 在 `BreakpointLocalCheck` 中覆盖本地文件长度大于信息中总长度的情况。
 
-#### Bug Fix
+#### 问题修复
 
-- Fix unexpected completed returned by `StatusUtil` when the file exists but the user doesn't use persist database such as `sqlite`
-- Fix DownloadTask.toBuilder set a duplicate filename in some cases
-- Fix raise runtime type exception when removing data from the breakpoint store straightly after canceling the task. closes #34
-- Fix `fd` isn't released manually when download finished which may raise OOM when there are a large number of tasks that are continuously initiated.
+- 修复文件存在但用户未使用持久化数据库（如 `sqlite`）时，`StatusUtil` 意外返回已完成状态的问题。
+- 修复 DownloadTask.toBuilder 在某些情况下设置重复文件名的问题。
+- 修复取消任务后立即从断点存储中删除数据时抛出运行时类型异常的问题。
+- 修复下载完成后未手动释放 `fd`，在连续发起大量任务时可能引发 OOM 的问题。
 
 ### 1.0.0
 
 _2018-04-06_
 
-- First blood!
+- 首次发布！

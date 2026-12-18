@@ -15,9 +15,6 @@
   ~ limitations under the License.
   -->
 <network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">d1.music.126.net</domain>
-        <domain includeSubdomains="true">dldir1.qq.com</domain>
-        <domain includeSubdomains="true">imgsrc.baidu.com</domain>
-    </domain-config>
+    <!-- The demos download plenty of legacy http:// resources (e.g. the bunch demo). -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

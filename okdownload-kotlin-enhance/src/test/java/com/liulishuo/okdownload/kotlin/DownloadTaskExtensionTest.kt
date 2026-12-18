@@ -182,11 +182,11 @@ class DownloadTaskExtensionTest {
         spiedTask.listener.taskStart(mockTask)
         spiedTask.listener.downloadFromBreakpoint(mockTask, breakInfo)
         spiedTask.listener.fetchProgress(mockTask, 0, 200)
-        assert(spChannel.poll()?.currentOffset == 200L)
+        assert(spChannel.tryReceive().getOrNull()?.currentOffset == 200L)
         spiedTask.listener.taskEnd(mockTask, mockk(), mockk())
         // don't offer any progress after channel is closed
         spiedTask.listener.fetchProgress(mockTask, 0, 300)
-        assert(spChannel.poll() == null)
+        assert(spChannel.tryReceive().getOrNull() == null)
     }
 
     @Test

@@ -36,10 +36,9 @@ import java.io.FileDescriptor;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.SyncFailedException;
 import java.nio.channels.FileChannel;
 
-import static android.os.Build.VERSION_CODES.LOLLIPOP;
+import static android.os.Build.VERSION_CODES.N;
 import static org.assertj.core.api.Java6Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -50,7 +49,7 @@ import static org.mockito.MockitoAnnotations.initMocks;
 import static org.robolectric.annotation.Config.NONE;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(manifest = NONE, sdk = LOLLIPOP)
+@Config(manifest = NONE, sdk = N)
 public class DownloadUriOutputStreamTest {
 
     @Mock private FileChannel channel;
@@ -115,14 +114,12 @@ public class DownloadUriOutputStreamTest {
     @Rule
     public ExpectedException thrown = ExpectedException.none();
 
-    // because of we invoke the native method, so this expected is means to invoked fd.sync
     @Test
     public void flushAndSync() throws Exception {
         when(pdf.getFileDescriptor()).thenReturn(fd);
-        thrown.expect(SyncFailedException.class);
-        thrown.expectMessage("sync failed");
         outputStream.flushAndSync();
         verify(out).flush();
+        verify(fd).sync();
     }
 
     @Test

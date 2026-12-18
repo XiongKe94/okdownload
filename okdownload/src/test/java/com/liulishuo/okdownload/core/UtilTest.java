@@ -198,8 +198,7 @@ public class UtilTest {
     @Test
     public void getFreeSpaceBytes() {
         final StatFs statFs = mock(StatFs.class);
-        when(statFs.getAvailableBlocks()).thenReturn(1);
-        when(statFs.getBlockSize()).thenReturn(2);
+        when(statFs.getAvailableBytes()).thenReturn(2L);
         assertThat(Util.getFreeSpaceBytes(statFs)).isEqualTo(2L);
     }
 
@@ -252,24 +251,12 @@ public class UtilTest {
                 .thenReturn(3);
         Util.assembleBlock(task, info, 10, false);
 
-        verify(info, times(3)).addBlock(capture.capture());
-        List<BlockInfo> infoList = capture.getAllValues();
-        assertThat(infoList.size()).isEqualTo(3);
-
-        BlockInfo blockInfo1 = infoList.get(0);
-        assertThat(blockInfo1.getStartOffset()).isZero();
-        assertThat(blockInfo1.getCurrentOffset()).isZero();
-        assertThat(blockInfo1.getContentLength()).isEqualTo(4L);
-
-        BlockInfo blockInfo2 = infoList.get(1);
-        assertThat(blockInfo2.getStartOffset()).isEqualTo(4L);
-        assertThat(blockInfo2.getCurrentOffset()).isZero();
-        assertThat(blockInfo2.getContentLength()).isEqualTo(3L);
-
-        BlockInfo blockInfo3 = infoList.get(2);
-        assertThat(blockInfo3.getStartOffset()).isEqualTo(7L);
-        assertThat(blockInfo3.getCurrentOffset()).isZero();
-        assertThat(blockInfo3.getContentLength()).isEqualTo(3L);
+        // Since "Fix download on targetSdk 29" assembleBlock always uses a single block.
+        verify(info).addBlock(capture.capture());
+        final BlockInfo blockInfo = capture.getValue();
+        assertThat(blockInfo.getStartOffset()).isZero();
+        assertThat(blockInfo.getCurrentOffset()).isZero();
+        assertThat(blockInfo.getContentLength()).isEqualTo(10L);
     }
 
     @Test
