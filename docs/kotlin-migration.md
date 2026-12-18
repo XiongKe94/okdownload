@@ -3,7 +3,7 @@
 这份文档总结了 2.0 在「升级构建 + Room + Compose 示例」之后，把全部 Java 代码改写成 Kotlin 的这一轮改动：改了什么、API 怎么变、怎么用、顺手发现并修了哪些问题。
 
 > 其他文档保持不变：
-> - [下载流程与使用说明（图解）](download-flow.html)
+> - [下载流程与使用说明（图解）](https://htmlpreview.github.io/?https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-kotlin/docs/download-flow.html)
 > - [发布与引用指南](publishing.md)
 >
 > 其中如有 Java 写法与本文不一致，以本文为准。

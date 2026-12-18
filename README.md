@@ -7,13 +7,16 @@
 ![minSdk](https://img.shields.io/badge/minSdk-24-green.svg)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)
 
-2.0 版本完成了现代化升级：Gradle 9 + AGP 9 + Kotlin 2.3、AndroidX，断点数据库改用 **Room**，Kotlin 扩展新增 **Flow** 支持，示例 App 用 **Jetpack Compose** 重写。
+2.0 版本完成了现代化升级：
 
-- 📘 [下载流程与使用说明（图解）](docs/download-flow.html)：用浏览器打开
-- 🚀 [发布与引用指南](docs/publishing.md)
-- 🔁 [Kotlin 化总结（API 对照、用法、修复记录）](docs/kotlin-migration.md)
-- 🧪 [单元测试说明（每个测试测什么）](docs/tests.html)：用浏览器打开
-- 📝 [更新日志](CHANGELOG.md)
+- 构建升级到 Gradle 9 + AGP 9 + Kotlin 2.3，迁移到 AndroidX。
+- 全部代码改为 **Kotlin**。
+- 断点数据库改用 **Room**。
+- Kotlin 扩展新增 **Flow** 支持。
+- 示例 App 用 **Jetpack Compose** 重写。
+- 修复了原项目 issue 中仍然存在的 14 个问题，包括 chunked 资源下载失败、断点丢失、无法续传时任务一直失败、并发崩溃等。
+
+相关文档见文末[「九、文档」](#九文档)。
 
 ## 一、特性
 
@@ -58,20 +61,22 @@ dependencies {
 
 ## 三、快速上手
 
-### Java
+### 创建与启动任务
 
-```java
-DownloadTask task = new DownloadTask.Builder(url, parentDir)
-        .setFilename("app.apk")
-        .setMinIntervalMillisCallbackProcess(300)   // 进度回调最小间隔
-        .setPassIfAlreadyCompleted(false)           // 已下载过也重新下载
-        .build();
+```kotlin
+val task = DownloadTask.Builder(url, parentDir)
+    .setFilename("app.apk")
+    .setMinIntervalMillisCallbackProcess(300)   // 进度回调最小间隔
+    .setPassIfAlreadyCompleted(false)           // 已下载过也重新下载
+    .build()
 
-task.enqueue(listener);   // 异步下载，回调默认在主线程
-task.cancel();            // 取消，保留断点，下次可续传
+task.enqueue(listener)   // 异步下载，回调默认在主线程
+task.cancel()            // 取消，保留断点，下次可续传
 ```
 
-### Kotlin
+任务信息都是属性：`task.file`、`task.info?.totalLength`；任务还没启动过时，`task.listenerOrNull` 为 `null`。
+
+### Kotlin 扩展（`ktx` 模块）
 
 ```kotlin
 // 只写关心的回调
@@ -95,23 +100,33 @@ viewModelScope.launch {
 ### 队列
 
 ```kotlin
-val context = DownloadContext.QueueSet()
+val builder = DownloadContext.QueueSet()
     .setParentPathFile(parentDir)
     .commit()
-    .bind(url1).bind(url2).bind(url3)
-    .build()
+listOf(url1, url2, url3).forEach { builder.bind(it) }   // bind() 返回 DownloadTask，不能连着写
+val context = builder.build()
 context.startOnSerial(listener)   // 串行；startOnParallel(listener) 为并行
 ```
 
 ### 全局配置（可选）
 
-```java
-DownloadDispatcher.setMaxParallelRunningCount(3);   // 最大并行任务数，默认 5
-RemitStoreOnSQLite.setRemitToDBDelayMillis(3000);   // 断点延迟入库时间，默认 1500 ms
-Util.enableConsoleLog();                             // 打开调试日志
+```kotlin
+DownloadDispatcher.setMaxParallelRunningCount(3)   // 最大并行任务数，默认 5；调大后排队任务立即开始
+RemitStoreOnSQLite.setRemitToDBDelayMillis(3000)   // 断点延迟入库时间，默认 1500 ms
+Util.enableConsoleLog()                            // 打开调试日志
 ```
 
-更多内容，包括完整的下载流程图、断点续传判断、分块与拦截器、Room 表结构、回调顺序和结束原因，见 [下载流程与使用说明](docs/download-flow.html)。
+### 从 Java 调用
+
+库是纯 Kotlin，Java 也能调用，只是静态方法要写全路径，例如：
+
+- `OkDownload.Companion.with()`
+- `DownloadDispatcher.Companion.setMaxParallelRunningCount(3)`
+- `Util.INSTANCE.enableConsoleLog()`
+
+属性仍然用 `getXxx()` / `setXxx()` 访问。完整的写法对照，以及从 1.x 升级时的 API 变化，见 [Kotlin 化总结](docs/kotlin-migration.md)。
+
+完整的下载流程图、断点续传判断、分块与拦截器、Room 表结构、回调顺序和结束原因，见 [下载流程与使用说明](https://htmlpreview.github.io/?https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-kotlin/docs/download-flow.html)。
 
 ## 四、模块
 
@@ -140,10 +155,23 @@ Util.enableConsoleLog();                             // 打开调试日志
 ## 六、构建与测试
 
 ```bash
-./gradlew test                    # 全部单元测试
-./gradlew :sample:assembleDebug   # 构建示例 App
-./gradlew publishToMavenLocal     # 发布到本地 Maven
+./gradlew test                                  # 全部单元测试
+./gradlew :okdownload:testDebugUnitTest         # 只跑核心模块
+./gradlew :sample:assembleDebug                 # 构建示例 App
+./gradlew publishToMavenLocal                   # 发布到本地 Maven
 ```
+
+共 703 个单元测试，全部用 Kotlin 编写：
+
+| 模块 | 测试数 |
+| --- | --- |
+| 核心 | 518 |
+| sqlite | 66 |
+| okhttp | 14 |
+| filedownloader | 58 |
+| ktx | 47 |
+
+每个测试测的是什么，见 [单元测试说明](https://htmlpreview.github.io/?https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-kotlin/docs/tests.html)。
 
 | 组件 | 版本 |
 | --- | --- |
@@ -161,3 +189,16 @@ Util.enableConsoleLog();                             // 打开调试日志
 ## 八、许可证
 
 本项目基于 [Apache License 2.0](LICENSE.txt) 开源。
+
+## 九、文档
+
+| 文档 | 内容 |
+| --- | --- |
+| 📘 [下载流程与使用说明（图解）](https://htmlpreview.github.io/?https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-kotlin/docs/download-flow.html) | 下载主流程、断点续传判断、分块与拦截器、Room 表结构、回调顺序、结束原因、使用方法 |
+| 🔁 [Kotlin 化总结](docs/kotlin-migration.md) | 旧 Java → 新 Kotlin 的 API 对照、Kotlin / Java 用法、原项目 issue 修复记录、升级时的行为变化 |
+| 🧪 [单元测试说明](https://htmlpreview.github.io/?https://github.com/XiongKe94/okdownload/blob/upgrade/2.0-kotlin/docs/tests.html) | 每个单元测试验证什么，可按测试名或说明搜索 |
+| 🚀 [发布与引用指南](docs/publishing.md) | 发布到 JitPack、Maven Central、本地 Maven，以及其他项目如何引用 |
+| 📝 [更新日志](CHANGELOG.md) | 各版本的改动 |
+| 🤝 [贡献指南](CONTRIBUTING.md) | 提交规范、测试要求 |
+
+> 两个图解 / 说明页通过 htmlpreview 直接以网页打开；如果打不开，也可以克隆仓库后用浏览器打开 `docs/` 下的同名文件。
