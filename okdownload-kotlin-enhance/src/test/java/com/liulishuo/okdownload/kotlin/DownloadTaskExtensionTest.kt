@@ -165,8 +165,8 @@ class DownloadTaskExtensionTest {
         val mockBreakpointStore = mockk<BreakpointStore>()
         val mockDownloadDispatcher = mockk<DownloadDispatcher>()
         every { mockBreakpointStore.findOrCreateId(any()) } returns 0
-        every { mockOkDownload.breakpointStore() } returns mockBreakpointStore
-        every { mockOkDownload.downloadDispatcher() } returns mockDownloadDispatcher
+        every { mockOkDownload.breakpointStore } returns mockBreakpointStore
+        every { mockOkDownload.downloadDispatcher } returns mockDownloadDispatcher
         every { mockDownloadDispatcher.enqueue(any<DownloadTask>()) } returns Unit
         val mockUri = mockk<Uri>()
         every { mockUri.scheme } returns "test"

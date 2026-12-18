@@ -203,7 +203,7 @@ class NotificationSampleListener(
     override fun connectStart(
         task: DownloadTask,
         blockIndex: Int,
-        requestHeaderFields: MutableMap<String, MutableList<String>>,
+        requestHeaderFields: Map<String, List<String>>,
     ) {
         update(task) {
             setTicker("connectStart")
@@ -216,7 +216,7 @@ class NotificationSampleListener(
         task: DownloadTask,
         blockIndex: Int,
         responseCode: Int,
-        responseHeaderFields: MutableMap<String, MutableList<String>>,
+        responseHeaderFields: Map<String, List<String>>,
     ) {
         update(task) {
             setTicker("connectEnd")
@@ -257,7 +257,7 @@ class NotificationSampleListener(
     override fun blockEnd(
         task: DownloadTask,
         blockIndex: Int,
-        info: BlockInfo?,
+        info: BlockInfo,
         blockSpeed: SpeedCalculator,
     ) = Unit
 

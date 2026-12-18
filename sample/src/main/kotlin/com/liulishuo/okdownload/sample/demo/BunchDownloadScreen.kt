@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -52,13 +52,14 @@ import com.liulishuo.okdownload.kotlin.listener.createDownloadContextListener
 import com.liulishuo.okdownload.kotlin.listener.createListener1
 import com.liulishuo.okdownload.sample.R
 import com.liulishuo.okdownload.sample.ui.DemoScaffold
+import com.liulishuo.okdownload.sample.ui.DemoTheme
 import com.liulishuo.okdownload.sample.ui.LabeledProgress
 import com.liulishuo.okdownload.sample.ui.SerialParallelSelector
 import com.liulishuo.okdownload.sample.util.DemoUtil
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** One of the few progress slots that display the currently running tasks. */
 class BunchSlotState {
@@ -175,6 +176,32 @@ class BunchDownloadViewModel(app: Application) : ViewModel() {
 fun BunchDownloadScreen(onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as Application
     val vm = viewModel { BunchDownloadViewModel(app) }
+    BunchDownloadContent(
+        isSerial = vm.isSerial,
+        running = vm.running,
+        bunchInfo = vm.bunchInfo,
+        bunchProgress = vm.bunchProgress,
+        slots = vm.slots,
+        onSerialChange = { vm.isSerial = it },
+        onStartOrCancel = vm::startOrCancel,
+        onDeleteFiles = vm::deleteFiles,
+        onBack = onBack,
+    )
+}
+
+/** Stateless UI of [BunchDownloadScreen], shared by the real page and the previews. */
+@Composable
+private fun BunchDownloadContent(
+    isSerial: Boolean,
+    running: Boolean,
+    bunchInfo: String,
+    bunchProgress: Float,
+    slots: List<BunchSlotState>,
+    onSerialChange: (Boolean) -> Unit,
+    onStartOrCancel: () -> Unit,
+    onDeleteFiles: () -> Unit,
+    onBack: () -> Unit,
+) {
     DemoScaffold(title = stringResource(R.string.bunch_download_title), onBack = onBack) { padding ->
         Column(
             modifier = Modifier
@@ -184,23 +211,47 @@ fun BunchDownloadScreen(onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SerialParallelSelector(vm.isSerial, enabled = !vm.running) { vm.isSerial = it }
+            SerialParallelSelector(isSerial, enabled = !running, onChange = onSerialChange)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = vm::startOrCancel, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(if (vm.running) R.string.cancel else R.string.start))
+                Button(onClick = onStartOrCancel, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(if (running) R.string.cancel else R.string.start))
                 }
                 OutlinedButton(
-                    onClick = vm::deleteFiles,
-                    enabled = !vm.running,
+                    onClick = onDeleteFiles,
+                    enabled = !running,
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.delete_files)) }
             }
-            LabeledProgress(vm.bunchInfo, vm.bunchProgress)
+            LabeledProgress(bunchInfo, bunchProgress)
             HorizontalDivider()
-            vm.slots.forEach { slot -> LabeledProgress(slot.info, slot.progress) }
+            slots.forEach { slot -> LabeledProgress(slot.info, slot.progress) }
         }
+    }
+}
+
+@Preview(showBackground = true, heightDp = 720)
+@Composable
+private fun BunchDownloadPreview() {
+    val slots = List(5) { index ->
+        BunchSlotState().apply {
+            info = "task ${index + 21}: ${(index + 1) * 18}%"
+            progress = (index + 1) * 0.18f
+        }
+    }
+    DemoTheme {
+        BunchDownloadContent(
+            isSerial = false,
+            running = true,
+            bunchInfo = "Total Progress: 20/200",
+            bunchProgress = 0.1f,
+            slots = slots,
+            onSerialChange = {},
+            onStartOrCancel = {},
+            onDeleteFiles = {},
+            onBack = {},
+        )
     }
 }

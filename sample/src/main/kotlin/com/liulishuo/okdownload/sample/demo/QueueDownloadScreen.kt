@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -58,13 +59,14 @@ import com.liulishuo.okdownload.kotlin.listener.createDownloadContextListener
 import com.liulishuo.okdownload.kotlin.listener.createListener1
 import com.liulishuo.okdownload.sample.R
 import com.liulishuo.okdownload.sample.ui.DemoScaffold
+import com.liulishuo.okdownload.sample.ui.DemoTheme
 import com.liulishuo.okdownload.sample.ui.SerialParallelSelector
 import com.liulishuo.okdownload.sample.util.DemoUtil
+import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.math.roundToInt
 
 /** UI state of one task in the queue. */
 class QueueItemState(val name: String) {
@@ -209,6 +211,30 @@ class QueueDownloadViewModel(private val app: Application) : ViewModel() {
 fun QueueDownloadScreen(onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as Application
     val vm = viewModel { QueueDownloadViewModel(app) }
+    QueueDownloadContent(
+        isSerial = vm.isSerial,
+        running = vm.running,
+        items = vm.items,
+        onSerialChange = { vm.isSerial = it },
+        onStartOrCancel = vm::startOrCancel,
+        onDeleteFiles = vm::deleteFiles,
+        onPriorityChange = vm::setPriority,
+        onBack = onBack,
+    )
+}
+
+/** Stateless UI of [QueueDownloadScreen], shared by the real page and the previews. */
+@Composable
+private fun QueueDownloadContent(
+    isSerial: Boolean,
+    running: Boolean,
+    items: List<QueueItemState>,
+    onSerialChange: (Boolean) -> Unit,
+    onStartOrCancel: () -> Unit,
+    onDeleteFiles: () -> Unit,
+    onPriorityChange: (index: Int, priority: Int) -> Unit,
+    onBack: () -> Unit,
+) {
     DemoScaffold(title = stringResource(R.string.queue_download_title), onBack = onBack) { padding ->
         Column(
             Modifier
@@ -222,7 +248,7 @@ fun QueueDownloadScreen(onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SerialParallelSelector(vm.isSerial, enabled = !vm.running) { vm.isSerial = it }
+                SerialParallelSelector(isSerial, enabled = !running, onChange = onSerialChange)
             }
             Row(
                 modifier = Modifier
@@ -230,12 +256,12 @@ fun QueueDownloadScreen(onBack: () -> Unit) {
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(onClick = vm::startOrCancel, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(if (vm.running) R.string.cancel else R.string.start))
+                Button(onClick = onStartOrCancel, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(if (running) R.string.cancel else R.string.start))
                 }
                 OutlinedButton(
-                    onClick = vm::deleteFiles,
-                    enabled = !vm.running,
+                    onClick = onDeleteFiles,
+                    enabled = !running,
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
@@ -252,15 +278,43 @@ fun QueueDownloadScreen(onBack: () -> Unit) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                itemsIndexed(vm.items) { index, item ->
+                itemsIndexed(items) { index, item ->
                     QueueItem(
                         item = item,
-                        priorityEnabled = !vm.running,
-                        onPriorityChange = { vm.setPriority(index, it) },
+                        priorityEnabled = !running,
+                        onPriorityChange = { onPriorityChange(index, it) },
                     )
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, heightDp = 720)
+@Composable
+private fun QueueDownloadPreview() {
+    val items = listOf(
+        Triple("1. WeChat", "COMPLETED", 1f),
+        Triple("2. QQ", "1.2 MB/s", 0.6f),
+        Triple("3. WeChat Work", "pending", 0f),
+    ).mapIndexed { index, (name, status, progress) ->
+        QueueItemState(name).apply {
+            this.status = status
+            this.progress = progress
+            priority = index * 5
+        }
+    }
+    DemoTheme {
+        QueueDownloadContent(
+            isSerial = true,
+            running = true,
+            items = items,
+            onSerialChange = {},
+            onStartOrCancel = {},
+            onDeleteFiles = {},
+            onPriorityChange = { _, _ -> },
+            onBack = {},
+        )
     }
 }
 

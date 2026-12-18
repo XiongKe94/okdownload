@@ -38,12 +38,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liulishuo.okdownload.sample.R
 import com.liulishuo.okdownload.sample.notification.NotificationDownload
 import com.liulishuo.okdownload.sample.ui.DemoScaffold
+import com.liulishuo.okdownload.sample.ui.DemoTheme
 import kotlinx.coroutines.launch
 
 /** On this demo we will show you simple case to use notification with okdownload. */
@@ -66,6 +68,33 @@ fun NotificationScreen(onBack: () -> Unit) {
         NotificationDownload.start(context)
     }
 
+    NotificationContent(
+        running = running,
+        onButtonClick = {
+            when {
+                running -> NotificationDownload.cancel(context)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) != PackageManager.PERMISSION_GRANTED ->
+                    requestPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else -> NotificationDownload.start(context)
+            }
+        },
+        snackbarHostState = snackbarHostState,
+        onBack = onBack,
+    )
+}
+
+/** Stateless UI of [NotificationScreen], shared by the real page and the previews. */
+@Composable
+private fun NotificationContent(
+    running: Boolean,
+    onButtonClick: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit,
+) {
     DemoScaffold(
         title = stringResource(R.string.title_notification),
         onBack = onBack,
@@ -83,23 +112,22 @@ fun NotificationScreen(onBack: () -> Unit) {
                     "after you leave this page. Cancel it here or through the notification action.",
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Button(
-                onClick = {
-                    when {
-                        running -> NotificationDownload.cancel(context)
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.POST_NOTIFICATIONS,
-                            ) != PackageManager.PERMISSION_GRANTED ->
-                            requestPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        else -> NotificationDownload.start(context)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            Button(onClick = onButtonClick, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(if (running) R.string.cancel else R.string.start))
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun NotificationPreview() {
+    DemoTheme {
+        NotificationContent(
+            running = false,
+            onButtonClick = {},
+            snackbarHostState = remember { SnackbarHostState() },
+            onBack = {},
+        )
     }
 }

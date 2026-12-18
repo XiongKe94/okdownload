@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.liulishuo.okdownload.sample.R
@@ -110,5 +112,17 @@ fun SerialParallelSelector(isSerial: Boolean, enabled: Boolean, onChange: (Boole
         Text(stringResource(R.string.serial))
         RadioButton(selected = !isSerial, onClick = { onChange(false) }, enabled = enabled)
         Text(stringResource(R.string.parallel))
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LabeledProgressPreview() {
+    DemoTheme {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LabeledProgress("Task(0B~45.6 MB)", 0.42f, trailing = "2.4 MB/s")
+            LabeledProgress("Block 0(0B~11.4 MB)", 1f, trailing = "done")
+            SerialParallelSelector(isSerial = true, enabled = true, onChange = {})
+        }
     }
 }

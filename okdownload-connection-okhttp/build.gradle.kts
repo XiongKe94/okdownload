@@ -37,5 +37,6 @@ dependencies {
     testImplementation(project(":okdownload"))
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)
+    testImplementation(libs.mockito.kotlin)
     testImplementation(libs.assertj.core)
 }

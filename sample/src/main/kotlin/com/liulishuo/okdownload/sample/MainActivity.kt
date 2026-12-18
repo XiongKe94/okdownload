@@ -22,10 +22,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -44,6 +40,7 @@ import com.liulishuo.okdownload.sample.demo.EachBlockProgressScreen
 import com.liulishuo.okdownload.sample.demo.NotificationScreen
 import com.liulishuo.okdownload.sample.demo.QueueDownloadScreen
 import com.liulishuo.okdownload.sample.demo.SingleDownloadScreen
+import com.liulishuo.okdownload.sample.ui.DemoTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -116,12 +113,4 @@ class DemoViewModelStores : ViewModel() {
         owners.values.forEach { it.viewModelStore.clear() }
         owners.clear()
     }
-}
-
-@Composable
-private fun DemoTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
-        content = content,
-    )
 }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -48,6 +49,7 @@ import com.liulishuo.okdownload.kotlin.enqueue4WithSpeed
 import com.liulishuo.okdownload.kotlin.progressFlow
 import com.liulishuo.okdownload.sample.R
 import com.liulishuo.okdownload.sample.ui.DemoScaffold
+import com.liulishuo.okdownload.sample.ui.DemoTheme
 import com.liulishuo.okdownload.sample.util.DemoUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -156,6 +158,24 @@ class SingleDownloadViewModel(private val app: Application) : ViewModel() {
 fun SingleDownloadScreen(onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as Application
     val vm = viewModel { SingleDownloadViewModel(app) }
+    SingleDownloadContent(
+        status = vm.status,
+        progress = vm.progress,
+        running = vm.running,
+        onStartOrCancel = vm::startOrCancel,
+        onBack = onBack,
+    )
+}
+
+/** Stateless UI of [SingleDownloadScreen], shared by the real page and the previews. */
+@Composable
+private fun SingleDownloadContent(
+    status: String,
+    progress: Float,
+    running: Boolean,
+    onStartOrCancel: () -> Unit,
+    onBack: () -> Unit,
+) {
     DemoScaffold(title = stringResource(R.string.single_download_title), onBack = onBack) { padding ->
         Column(
             modifier = Modifier
@@ -164,11 +184,33 @@ fun SingleDownloadScreen(onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(vm.status, style = MaterialTheme.typography.bodyLarge)
-            LinearProgressIndicator(progress = { vm.progress }, modifier = Modifier.fillMaxWidth())
-            Button(onClick = vm::startOrCancel, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(if (vm.running) R.string.cancel else R.string.start))
+            Text(status, style = MaterialTheme.typography.bodyLarge)
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = onStartOrCancel, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(if (running) R.string.cancel else R.string.start))
             }
         }
+    }
+}
+
+@Preview(name = "Idle", showBackground = true)
+@Composable
+private fun SingleDownloadIdlePreview() {
+    DemoTheme {
+        SingleDownloadContent(status = "IDLE", progress = 0f, running = false, onStartOrCancel = {}, onBack = {})
+    }
+}
+
+@Preview(name = "Downloading", showBackground = true)
+@Composable
+private fun SingleDownloadRunningPreview() {
+    DemoTheme {
+        SingleDownloadContent(
+            status = "12.3 MB/45.6 MB(1.2 MB/s)",
+            progress = 0.27f,
+            running = true,
+            onStartOrCancel = {},
+            onBack = {},
+        )
     }
 }

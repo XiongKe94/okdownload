@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,6 +52,7 @@ import com.liulishuo.okdownload.kotlin.listener.createListener
 import com.liulishuo.okdownload.kotlin.listener.createListener4WithSpeed
 import com.liulishuo.okdownload.sample.R
 import com.liulishuo.okdownload.sample.ui.DemoScaffold
+import com.liulishuo.okdownload.sample.ui.DemoTheme
 import com.liulishuo.okdownload.sample.ui.LabeledProgress
 import com.liulishuo.okdownload.sample.util.DemoUtil
 
@@ -205,6 +207,32 @@ class EachBlockProgressViewModel(private val app: Application) : ViewModel() {
 fun EachBlockProgressScreen(onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as Application
     val vm = viewModel { EachBlockProgressViewModel(app) }
+    EachBlockProgressContent(
+        status = vm.status,
+        taskRow = vm.taskRow,
+        blockRows = vm.blockRows,
+        running = vm.running,
+        extInfo = vm.extInfo,
+        onStartOrCancel = vm::startOrCancel,
+        onStartSameTask = vm::startSameTask,
+        onStartSameFileTask = vm::startSameFileTask,
+        onBack = onBack,
+    )
+}
+
+/** Stateless UI of [EachBlockProgressScreen], shared by the real page and the previews. */
+@Composable
+private fun EachBlockProgressContent(
+    status: String,
+    taskRow: ProgressRowState,
+    blockRows: List<ProgressRowState>,
+    running: Boolean,
+    extInfo: String,
+    onStartOrCancel: () -> Unit,
+    onStartSameTask: () -> Unit,
+    onStartSameFileTask: () -> Unit,
+    onBack: () -> Unit,
+) {
     DemoScaffold(title = stringResource(R.string.each_block_progress_title), onBack = onBack) { padding ->
         Column(
             modifier = Modifier
@@ -214,27 +242,55 @@ fun EachBlockProgressScreen(onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(vm.status, style = MaterialTheme.typography.bodyLarge, maxLines = 4)
-            LabeledProgress(vm.taskRow.title, vm.taskRow.progress, trailing = vm.taskRow.speed)
-            vm.blockRows.forEach { row ->
+            Text(status, style = MaterialTheme.typography.bodyLarge, maxLines = 4)
+            LabeledProgress(taskRow.title, taskRow.progress, trailing = taskRow.speed)
+            blockRows.forEach { row ->
                 LabeledProgress(row.title, row.progress, trailing = row.speed)
             }
-            Button(onClick = vm::startOrCancel, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(if (vm.running) R.string.cancel else R.string.start))
+            Button(onClick = onStartOrCancel, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(if (running) R.string.cancel else R.string.start))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = vm::startSameTask,
-                    enabled = vm.running,
+                    onClick = onStartSameTask,
+                    enabled = running,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.start_same_task)) }
                 OutlinedButton(
-                    onClick = vm::startSameFileTask,
-                    enabled = vm.running,
+                    onClick = onStartSameFileTask,
+                    enabled = running,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.start_same_file_task)) }
             }
-            Text(vm.extInfo, style = MaterialTheme.typography.bodyMedium)
+            Text(extInfo, style = MaterialTheme.typography.bodyMedium)
         }
+    }
+}
+
+@Preview(showBackground = true, heightDp = 720)
+@Composable
+private fun EachBlockProgressPreview() {
+    fun row(title: String, progress: Float, speed: String) =
+        ProgressRowState(title).apply {
+            this.progress = progress
+            this.speed = speed
+        }
+    DemoTheme {
+        EachBlockProgressContent(
+            status = "fetchProgress",
+            taskRow = row("Task(0B~45.6 MB)", 0.42f, "2.4 MB/s"),
+            blockRows = listOf(
+                row("Block 0(0B~11.4 MB)", 0.8f, "640 kB/s"),
+                row("Block 1(11.4 MB~22.8 MB)", 0.55f, "600 kB/s"),
+                row("Block 2(22.8 MB~34.2 MB)", 0.3f, "580 kB/s"),
+                row("Block 3(34.2 MB~45.6 MB)", 0.05f, "560 kB/s"),
+            ),
+            running = true,
+            extInfo = "",
+            onStartOrCancel = {},
+            onStartSameTask = {},
+            onStartSameFileTask = {},
+            onBack = {},
+        )
     }
 }

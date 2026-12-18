@@ -25,8 +25,8 @@ import com.liulishuo.okdownload.core.breakpoint.BreakpointInfo
 import com.liulishuo.okdownload.core.cause.EndCause
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -55,7 +55,7 @@ class DownloadTaskFlowTest {
             OkDownload.setSingletonInstance(mockk(relaxed = true))
         } catch (ignore: IllegalArgumentException) {
         }
-        mockkStatic(StatusUtil::class)
+        mockkObject(StatusUtil)
         every { StatusUtil.isSameTaskPendingOrRunning(any()) } returns true
         every { info.totalLength } returns 1000L
         every { info.totalOffset } returns 0L
@@ -67,7 +67,7 @@ class DownloadTaskFlowTest {
 
     @After
     fun tearDown() {
-        unmockkStatic(StatusUtil::class)
+        unmockkObject(StatusUtil)
     }
 
     /** Waits until a new progressFlow collector has installed its listener on [task]. */

@@ -44,7 +44,7 @@ import kotlinx.coroutines.flow.conflate
  * ```
  */
 fun DownloadTask.progressFlow(): Flow<DownloadProgress> = callbackFlow {
-    val original = listener
+    val original = listenerOrNull
     if (original == null) {
         // Not enqueued yet: there is nothing to observe.
         close()
@@ -66,7 +66,7 @@ fun DownloadTask.progressFlow(): Flow<DownloadProgress> = callbackFlow {
     awaitClose {
         // Only restore when nobody wrapped us in the meantime; otherwise the newer wrapper still
         // forwards everything to us and from us to the original listener.
-        if (listener === tap) replaceListener(original)
+        if (listenerOrNull === tap) replaceListener(original)
     }
 }.conflate()
 

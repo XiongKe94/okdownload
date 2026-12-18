@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,6 +52,7 @@ import com.liulishuo.okdownload.core.cause.ResumeFailedCause
 import com.liulishuo.okdownload.core.listener.DownloadListener2
 import com.liulishuo.okdownload.sample.R
 import com.liulishuo.okdownload.sample.ui.DemoScaffold
+import com.liulishuo.okdownload.sample.ui.DemoTheme
 import com.liulishuo.okdownload.sample.util.DemoUtil
 import kotlinx.coroutines.launch
 
@@ -153,6 +155,41 @@ fun ContentUriScreen(onBack: () -> Unit) {
         }
     }
 
+    ContentUriContent(
+        filename = vm.filename,
+        status = vm.status,
+        progress = vm.progress,
+        running = vm.running,
+        hasUri = vm.uri != null,
+        onButtonClick = {
+            val uri = vm.uri
+            when {
+                vm.running -> vm.cancel()
+                uri == null -> try {
+                    createDocument.launch("liulishuo.apk")
+                } catch (e: ActivityNotFoundException) {
+                    scope.launch { snackbarHostState.showSnackbar("No app found to create a document") }
+                }
+                else -> vm.download(uri)
+            }
+        },
+        snackbarHostState = snackbarHostState,
+        onBack = onBack,
+    )
+}
+
+/** Stateless UI of [ContentUriScreen], shared by the real page and the previews. */
+@Composable
+private fun ContentUriContent(
+    filename: String,
+    status: String,
+    progress: Float,
+    running: Boolean,
+    hasUri: Boolean,
+    onButtonClick: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit,
+) {
     DemoScaffold(
         title = stringResource(R.string.title_content_uri),
         onBack = onBack,
@@ -165,35 +202,55 @@ fun ContentUriScreen(onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(vm.filename.ifEmpty { "-" }, style = MaterialTheme.typography.titleMedium)
-            Text(vm.status, style = MaterialTheme.typography.bodyLarge)
-            LinearProgressIndicator(progress = { vm.progress }, modifier = Modifier.fillMaxWidth())
-            Button(
-                onClick = {
-                    val uri = vm.uri
-                    when {
-                        vm.running -> vm.cancel()
-                        uri == null -> try {
-                            createDocument.launch("liulishuo.apk")
-                        } catch (e: ActivityNotFoundException) {
-                            scope.launch { snackbarHostState.showSnackbar("No app found to create a document") }
-                        }
-                        else -> vm.download(uri)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            Text(filename.ifEmpty { "-" }, style = MaterialTheme.typography.titleMedium)
+            Text(status, style = MaterialTheme.typography.bodyLarge)
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = onButtonClick, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     stringResource(
                         when {
-                            vm.running -> R.string.cancel
-                            vm.uri == null -> R.string.choose_file
+                            running -> R.string.cancel
+                            !hasUri -> R.string.choose_file
                             else -> R.string.start
                         }
                     )
                 )
             }
         }
+    }
+}
+
+@Preview(name = "No file chosen", showBackground = true)
+@Composable
+private fun ContentUriEmptyPreview() {
+    DemoTheme {
+        ContentUriContent(
+            filename = "",
+            status = "-",
+            progress = 0f,
+            running = false,
+            hasUri = false,
+            onButtonClick = {},
+            snackbarHostState = remember { SnackbarHostState() },
+            onBack = {},
+        )
+    }
+}
+
+@Preview(name = "Downloading", showBackground = true)
+@Composable
+private fun ContentUriRunningPreview() {
+    DemoTheme {
+        ContentUriContent(
+            filename = "liulishuo.apk",
+            status = "8.1 MB/45.6 MB",
+            progress = 0.18f,
+            running = true,
+            hasUri = true,
+            onButtonClick = {},
+            snackbarHostState = remember { SnackbarHostState() },
+            onBack = {},
+        )
     }
 }
 

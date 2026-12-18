@@ -134,7 +134,7 @@ fun createListener4WithSpeed(
     override fun connectStart(
         task: DownloadTask,
         blockIndex: Int,
-        requestHeaderFields: MutableMap<String, MutableList<String>>
+        requestHeaderFields: Map<String, List<String>>
     ) {
         onConnectStart?.invoke(task, blockIndex, requestHeaderFields)
     }
@@ -143,7 +143,7 @@ fun createListener4WithSpeed(
         task: DownloadTask,
         blockIndex: Int,
         responseCode: Int,
-        responseHeaderFields: MutableMap<String, MutableList<String>>
+        responseHeaderFields: Map<String, List<String>>
     ) {
         onConnectEnd?.invoke(task, blockIndex, responseCode, responseHeaderFields)
     }

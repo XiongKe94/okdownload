@@ -11,6 +11,8 @@
 
 - 📘 [下载流程与使用说明（图解）](docs/download-flow.html)：用浏览器打开
 - 🚀 [发布与引用指南](docs/publishing.md)
+- 🔁 [Kotlin 化总结（API 对照、用法、修复记录）](docs/kotlin-migration.md)
+- 🧪 [单元测试说明（每个测试测什么）](docs/tests.html)：用浏览器打开
 - 📝 [更新日志](CHANGELOG.md)
 
 ## 一、特性

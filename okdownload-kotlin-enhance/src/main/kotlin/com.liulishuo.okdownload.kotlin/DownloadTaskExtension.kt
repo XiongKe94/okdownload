@@ -346,7 +346,7 @@ fun DownloadTask.enqueue4WithSpeed(
  */
 fun DownloadTask.spChannel(): Channel<DownloadProgress> {
     val channel = Channel<DownloadProgress>(Channel.CONFLATED)
-    val oldListener = listener
+    val oldListener = listenerOrNull
     val channelClosed = AtomicBoolean(false)
     val progressListener = createListener1(
         progress = { task, currentOffset, totalLength ->

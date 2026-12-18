@@ -1,0 +1,1769 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OkDownload 2.0 单元测试说明</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --surface: #ffffff; --text: #1d1d1f; --muted: #5f6368; --line: #d6d6d2;
+    --accent: #2563eb; --accent-soft: #dbe7ff; --ok: #15803d; --ok-soft: #dcfce7;
+    --warn: #b45309; --warn-soft: #fef3c7; --bad: #b91c1c; --bad-soft: #fee2e2;
+    --code-bg: #f1f1ee; --node: #ffffff; --node-alt: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131315; --surface: #1c1c1f; --text: #e8e8ea; --muted: #a0a0a8; --line: #3a3a40;
+      --accent: #7aa2ff; --accent-soft: #1f2a44; --ok: #4ade80; --ok-soft: #12301f;
+      --warn: #fbbf24; --warn-soft: #3a2c10; --bad: #f87171; --bad-soft: #3b1717;
+      --code-bg: #232327; --node: #232327; --node-alt: #1f2540;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+  .layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); max-width: 1280px; margin: 0 auto; }
+  nav { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 32px 20px; border-right: 1px solid var(--line); }
+  nav .brand { font-weight: 700; font-size: 17px; margin-bottom: 4px; }
+  nav .ver { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  nav a { display: block; color: var(--muted); text-decoration: none; padding: 4px 8px; border-radius: 6px; font-size: 14px; }
+  nav a:hover { color: var(--text); background: var(--code-bg); }
+  nav a.sub { padding-left: 20px; font-size: 13px; }
+  main { padding: 40px 48px 120px; min-width: 0; }
+  h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 22px; margin: 64px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 32px 0 8px; }
+  p, li { color: var(--text); }
+  .lead { color: var(--muted); font-size: 16px; max-width: 760px; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 16px 18px; border-radius: 10px; overflow: auto; font-size: 13px; line-height: 1.6; }
+  pre code { background: none; padding: 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin: 16px 0; }
+  .figure { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 16px 0 8px; overflow-x: auto; }
+  .figure svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+  .caption { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; background: var(--surface); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; background: var(--code-bg); }
+  tr:last-child td { border-bottom: none; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); }
+  .tag.info { background: var(--accent-soft); color: var(--accent); }
+  .note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  .note.info { border-color: var(--accent); background: var(--accent-soft); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  /* svg palette */
+  svg text { fill: var(--text); font-family: inherit; }
+  svg .muted { fill: var(--muted); }
+  svg .box { fill: var(--node); stroke: var(--line); stroke-width: 1.2; }
+  svg .box.alt { fill: var(--node-alt); stroke: var(--accent); }
+  svg .box.ok { fill: var(--ok-soft); stroke: var(--ok); }
+  svg .box.warn { fill: var(--warn-soft); stroke: var(--warn); }
+  svg .box.bad { fill: var(--bad-soft); stroke: var(--bad); }
+  svg .edge { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  svg .edge.accent { stroke: var(--accent); }
+  svg .lane { stroke: var(--line); stroke-dasharray: 4 4; }
+  svg .bar { fill: var(--accent); }
+  svg .bar.forced { fill: var(--warn); }
+  svg .grid { stroke: var(--line); }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); } main { padding: 24px 18px 80px; } }
+
+  nav .search { width: 100%; padding: 7px 10px; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+  nav .search:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  nav .mod { margin-top: 10px; font-weight: 600; color: var(--text); }
+  nav a.mod, nav a.sub { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+  nav .cnt { flex: none; color: var(--muted); font-size: 12px; }
+  nav a.sub.hidden, details.hidden, tr.hidden { display: none; }
+  #hits { color: var(--muted); font-size: 13px; margin: -8px 0 12px; min-height: 1em; }
+  .bars { display: grid; grid-template-columns: max-content minmax(0,1fr) max-content; gap: 8px 12px; align-items: center; font-size: 14px; }
+  .bars .track { height: 14px; background: var(--code-bg); border-radius: 99px; overflow: hidden; }
+  .bars .fill { height: 100%; background: var(--accent); border-radius: 99px; }
+  .bars b { font-variant-numeric: tabular-nums; }
+  details.tc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; scroll-margin-top: 16px; }
+  details.tc > summary { cursor: pointer; padding: 12px 18px; list-style: none; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  details.tc > summary::-webkit-details-marker { display: none; }
+  details.tc > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; display: inline-block; }
+  details.tc[open] > summary::before { transform: rotate(90deg); }
+  details.tc > summary .cls { font-family: "SF Mono", Menlo, Consolas, monospace; font-weight: 600; font-size: 15px; }
+  details.tc .body { padding: 0 18px 14px; }
+  details.tc .meta { color: var(--muted); font-size: 13px; margin: 0 0 6px; }
+  details.tc .purpose { margin: 0 0 6px; }
+  details.tc table { margin: 8px 0 0; }
+  td.m { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; white-space: nowrap; width: 1%; }
+  td.m.wrap { white-space: normal; min-width: 220px; }
+  td.i { color: var(--muted); font-size: 12px; width: 1%; text-align: right; font-variant-numeric: tabular-nums; }
+  mark { background: var(--warn-soft); color: inherit; border-radius: 3px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand">OkDownload</div>
+  <div class="ver">2.0.0 · 单元测试 657 个</div>
+  <input id="q" class="search" type="search" placeholder="搜索测试名 / 说明…" autocomplete="off">
+  <a href="#intro">1. 概述与运行方式</a>
+  <a href="#summary">2. 模块统计</a>
+  <a class="mod" href="#m-okdownload">3. okdownload<span class="cnt">481</span></a>
+  <a class="sub" data-cls="DownloadContextTest" href="#c-DownloadContextTest">DownloadContextTest<span class="cnt">15</span></a>
+  <a class="sub" data-cls="DownloadSerialQueueTest" href="#c-DownloadSerialQueueTest">DownloadSerialQueueTest<span class="cnt">14</span></a>
+  <a class="sub" data-cls="DownloadTaskTest" href="#c-DownloadTaskTest">DownloadTaskTest<span class="cnt">16</span></a>
+  <a class="sub" data-cls="OkDownloadProviderTest" href="#c-OkDownloadProviderTest">OkDownloadProviderTest<span class="cnt">6</span></a>
+  <a class="sub" data-cls="OkDownloadTest" href="#c-OkDownloadTest">OkDownloadTest<span class="cnt">5</span></a>
+  <a class="sub" data-cls="RedirectUtilTest" href="#c-RedirectUtilTest">RedirectUtilTest<span class="cnt">3</span></a>
+  <a class="sub" data-cls="SpeedCalculatorTest" href="#c-SpeedCalculatorTest">SpeedCalculatorTest<span class="cnt">9</span></a>
+  <a class="sub" data-cls="StatusUtilTest" href="#c-StatusUtilTest">StatusUtilTest<span class="cnt">8</span></a>
+  <a class="sub" data-cls="UnifiedListenerManagerTest" href="#c-UnifiedListenerManagerTest">UnifiedListenerManagerTest<span class="cnt">9</span></a>
+  <a class="sub" data-cls="IdentifiedTaskTest" href="#c-IdentifiedTaskTest">IdentifiedTaskTest<span class="cnt">5</span></a>
+  <a class="sub" data-cls="NamedRunnableTest" href="#c-NamedRunnableTest">NamedRunnableTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="UtilTest" href="#c-UtilTest">UtilTest<span class="cnt">26</span></a>
+  <a class="sub" data-cls="BlockInfoTest" href="#c-BlockInfoTest">BlockInfoTest<span class="cnt">4</span></a>
+  <a class="sub" data-cls="BreakpointInfoTest" href="#c-BreakpointInfoTest">BreakpointInfoTest<span class="cnt">8</span></a>
+  <a class="sub" data-cls="BreakpointStoreOnCacheTest" href="#c-BreakpointStoreOnCacheTest">BreakpointStoreOnCacheTest<span class="cnt">16</span></a>
+  <a class="sub" data-cls="KeyToIdMapTest" href="#c-KeyToIdMapTest">KeyToIdMapTest<span class="cnt">3</span></a>
+  <a class="sub" data-cls="DownloadUrlConnectionTest" href="#c-DownloadUrlConnectionTest">DownloadUrlConnectionTest<span class="cnt">15</span></a>
+  <a class="sub" data-cls="CallbackDispatcherTest" href="#c-CallbackDispatcherTest">CallbackDispatcherTest<span class="cnt">12</span></a>
+  <a class="sub" data-cls="DownloadDispatcherTest" href="#c-DownloadDispatcherTest">DownloadDispatcherTest<span class="cnt">36</span></a>
+  <a class="sub" data-cls="BreakpointLocalCheckTest" href="#c-BreakpointLocalCheckTest">BreakpointLocalCheckTest<span class="cnt">20</span></a>
+  <a class="sub" data-cls="BreakpointRemoteCheckTest" href="#c-BreakpointRemoteCheckTest">BreakpointRemoteCheckTest<span class="cnt">7</span></a>
+  <a class="sub" data-cls="ConnectTrialTest" href="#c-ConnectTrialTest">ConnectTrialTest<span class="cnt">16</span></a>
+  <a class="sub" data-cls="DownloadCacheTest" href="#c-DownloadCacheTest">DownloadCacheTest<span class="cnt">14</span></a>
+  <a class="sub" data-cls="DownloadCallTest" href="#c-DownloadCallTest">DownloadCallTest<span class="cnt">21</span></a>
+  <a class="sub" data-cls="DownloadChainTest" href="#c-DownloadChainTest">DownloadChainTest<span class="cnt">16</span></a>
+  <a class="sub" data-cls="DownloadStrategyTest" href="#c-DownloadStrategyTest">DownloadStrategyTest<span class="cnt">19</span></a>
+  <a class="sub" data-cls="InterruptExceptionTest" href="#c-InterruptExceptionTest">InterruptExceptionTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="NetworkPolicyExceptionTest" href="#c-NetworkPolicyExceptionTest">NetworkPolicyExceptionTest<span class="cnt">1</span></a>
+  <a class="sub" data-cls="PreAllocateExceptionTest" href="#c-PreAllocateExceptionTest">PreAllocateExceptionTest<span class="cnt">1</span></a>
+  <a class="sub" data-cls="ResumeFailedExceptionTest" href="#c-ResumeFailedExceptionTest">ResumeFailedExceptionTest<span class="cnt">1</span></a>
+  <a class="sub" data-cls="RetryExceptionTest" href="#c-RetryExceptionTest">RetryExceptionTest<span class="cnt">1</span></a>
+  <a class="sub" data-cls="ServerCanceledExceptionTest" href="#c-ServerCanceledExceptionTest">ServerCanceledExceptionTest<span class="cnt">1</span></a>
+  <a class="sub" data-cls="DownloadUriOutputStreamTest" href="#c-DownloadUriOutputStreamTest">DownloadUriOutputStreamTest<span class="cnt">8</span></a>
+  <a class="sub" data-cls="FileLockTest" href="#c-FileLockTest">FileLockTest<span class="cnt">3</span></a>
+  <a class="sub" data-cls="MultiPointOutputStreamTest" href="#c-MultiPointOutputStreamTest">MultiPointOutputStreamTest<span class="cnt">36</span></a>
+  <a class="sub" data-cls="ProcessFileStrategyTest" href="#c-ProcessFileStrategyTest">ProcessFileStrategyTest<span class="cnt">3</span></a>
+  <a class="sub" data-cls="BreakpointInterceptorTest" href="#c-BreakpointInterceptorTest">BreakpointInterceptorTest<span class="cnt">10</span></a>
+  <a class="sub" data-cls="FetchDataInterceptorTest" href="#c-FetchDataInterceptorTest">FetchDataInterceptorTest<span class="cnt">1</span></a>
+  <a class="sub" data-cls="RetryInterceptorTest" href="#c-RetryInterceptorTest">RetryInterceptorTest<span class="cnt">5</span></a>
+  <a class="sub" data-cls="CallServerInterceptorTest" href="#c-CallServerInterceptorTest">CallServerInterceptorTest<span class="cnt">1</span></a>
+  <a class="sub" data-cls="HeaderInterceptorTest" href="#c-HeaderInterceptorTest">HeaderInterceptorTest<span class="cnt">3</span></a>
+  <a class="sub" data-cls="DownloadListener1Test" href="#c-DownloadListener1Test">DownloadListener1Test<span class="cnt">8</span></a>
+  <a class="sub" data-cls="DownloadListener2Test" href="#c-DownloadListener2Test">DownloadListener2Test<span class="cnt">9</span></a>
+  <a class="sub" data-cls="DownloadListener3Test" href="#c-DownloadListener3Test">DownloadListener3Test<span class="cnt">1</span></a>
+  <a class="sub" data-cls="DownloadListener4Test" href="#c-DownloadListener4Test">DownloadListener4Test<span class="cnt">10</span></a>
+  <a class="sub" data-cls="DownloadListenerBunchTest" href="#c-DownloadListenerBunchTest">DownloadListenerBunchTest<span class="cnt">14</span></a>
+  <a class="sub" data-cls="Listener1AssistTest" href="#c-Listener1AssistTest">Listener1AssistTest<span class="cnt">9</span></a>
+  <a class="sub" data-cls="Listener4AssistTest" href="#c-Listener4AssistTest">Listener4AssistTest<span class="cnt">17</span></a>
+  <a class="sub" data-cls="Listener4SpeedAssistExtendTest" href="#c-Listener4SpeedAssistExtendTest">Listener4SpeedAssistExtendTest<span class="cnt">4</span></a>
+  <a class="sub" data-cls="ListenerModelHandlerTest" href="#c-ListenerModelHandlerTest">ListenerModelHandlerTest<span class="cnt">7</span></a>
+  <a class="mod" href="#m-okdownload-breakpoint-sqlite">4. okdownload-breakpoint-sqlite<span class="cnt">60</span></a>
+  <a class="sub" data-cls="BreakpointSQLiteHelperTest" href="#c-BreakpointSQLiteHelperTest">BreakpointSQLiteHelperTest<span class="cnt">11</span></a>
+  <a class="sub" data-cls="BreakpointStoreOnSqliteTest" href="#c-BreakpointStoreOnSqliteTest">BreakpointStoreOnSqliteTest<span class="cnt">8</span></a>
+  <a class="sub" data-cls="LegacyMigrationTest" href="#c-LegacyMigrationTest">LegacyMigrationTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="RemitStoreOnSQLiteTest" href="#c-RemitStoreOnSQLiteTest">RemitStoreOnSQLiteTest<span class="cnt">19</span></a>
+  <a class="sub" data-cls="RemitSyncExecutorTest" href="#c-RemitSyncExecutorTest">RemitSyncExecutorTest<span class="cnt">14</span></a>
+  <a class="sub" data-cls="RemitSyncToDBHelperTest" href="#c-RemitSyncToDBHelperTest">RemitSyncToDBHelperTest<span class="cnt">5</span></a>
+  <a class="sub" data-cls="SQLiteExceptionTest" href="#c-SQLiteExceptionTest">SQLiteExceptionTest<span class="cnt">1</span></a>
+  <a class="mod" href="#m-okdownload-connection-okhttp">5. okdownload-connection-okhttp<span class="cnt">14</span></a>
+  <a class="sub" data-cls="DownloadOkHttp3ConnectionTest" href="#c-DownloadOkHttp3ConnectionTest">DownloadOkHttp3ConnectionTest<span class="cnt">14</span></a>
+  <a class="mod" href="#m-okdownload-filedownloader">6. okdownload-filedownloader<span class="cnt">55</span></a>
+  <a class="sub" data-cls="CompatListenerAssistTest" href="#c-CompatListenerAssistTest">CompatListenerAssistTest<span class="cnt">20</span></a>
+  <a class="sub" data-cls="DownloadTaskAdapterTest" href="#c-DownloadTaskAdapterTest">DownloadTaskAdapterTest<span class="cnt">6</span></a>
+  <a class="sub" data-cls="FileDownloadListTest" href="#c-FileDownloadListTest">FileDownloadListTest<span class="cnt">6</span></a>
+  <a class="sub" data-cls="FileDownloadQueueSetTest" href="#c-FileDownloadQueueSetTest">FileDownloadQueueSetTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="ProgressAssistTest" href="#c-ProgressAssistTest">ProgressAssistTest<span class="cnt">8</span></a>
+  <a class="sub" data-cls="RetryAssistTest" href="#c-RetryAssistTest">RetryAssistTest<span class="cnt">4</span></a>
+  <a class="sub" data-cls="FileDownloadSerialQueueTest" href="#c-FileDownloadSerialQueueTest">FileDownloadSerialQueueTest<span class="cnt">7</span></a>
+  <a class="sub" data-cls="FileDownloadUtilsTest" href="#c-FileDownloadUtilsTest">FileDownloadUtilsTest<span class="cnt">1</span></a>
+  <a class="sub" data-cls="DownloadConnectionAdapterTest" href="#c-DownloadConnectionAdapterTest">DownloadConnectionAdapterTest<span class="cnt">1</span></a>
+  <a class="mod" href="#m-okdownload-kotlin-enhance">7. okdownload-kotlin-enhance<span class="cnt">47</span></a>
+  <a class="sub" data-cls="DownloadContextListenerExtensionTest" href="#c-DownloadContextListenerExtensionTest">DownloadContextListenerExtensionTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="DownloadListener1ExtensionTest" href="#c-DownloadListener1ExtensionTest">DownloadListener1ExtensionTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="DownloadListener2ExtensionTest" href="#c-DownloadListener2ExtensionTest">DownloadListener2ExtensionTest<span class="cnt">1</span></a>
+  <a class="sub" data-cls="DownloadListener3ExtensionTest" href="#c-DownloadListener3ExtensionTest">DownloadListener3ExtensionTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="DownloadListener4ExtensionTest" href="#c-DownloadListener4ExtensionTest">DownloadListener4ExtensionTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="DownloadListener4WithSpeedExtensionTest" href="#c-DownloadListener4WithSpeedExtensionTest">DownloadListener4WithSpeedExtensionTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="DownloadListenerExtensionTest" href="#c-DownloadListenerExtensionTest">DownloadListenerExtensionTest<span class="cnt">9</span></a>
+  <a class="sub" data-cls="DownloadProgressTest" href="#c-DownloadProgressTest">DownloadProgressTest<span class="cnt">5</span></a>
+  <a class="sub" data-cls="DownloadResultTest" href="#c-DownloadResultTest">DownloadResultTest<span class="cnt">2</span></a>
+  <a class="sub" data-cls="DownloadTaskExtensionTest" href="#c-DownloadTaskExtensionTest">DownloadTaskExtensionTest<span class="cnt">16</span></a>
+  <a class="sub" data-cls="DownloadTaskFlowTest" href="#c-DownloadTaskFlowTest">DownloadTaskFlowTest<span class="cnt">4</span></a>
+  <a href="#recent">8. 近期新增/改动的测试</a>
+  <a href="download-flow.html">↗ 下载流程与使用说明</a>
+  <a href="kotlin-migration.md">↗ Kotlin 迁移说明</a>
+</nav>
+
+<main>
+<h1>OkDownload 单元测试说明</h1>
+<p class="lead">这一页把仓库里全部 <b>657</b> 个 <code>@Test</code> 方法逐个列出来，说明每个测试在什么场景下、验证了什么行为。所有测试都已是 Kotlin，按模块 → 测试类组织，点开卡片即可查看方法列表；左上角的搜索框可以按方法名或中文说明过滤。</p>
+<p style="font-size:14px"><a href="download-flow.html">← 下载流程与使用说明</a> · <a href="kotlin-migration.md">Kotlin 迁移说明</a></p>
+<div class="grid2" style="margin-top:20px">
+  <div class="stat"><b>657</b><span>测试方法（与 <code>grep @Test</code> 结果一致）</span></div>
+  <div class="stat"><b>78</b><span>测试类</span></div>
+  <div class="stat"><b>5</b><span>覆盖的模块</span></div>
+  <div class="stat"><b>JVM</b><span>全部是本地单元测试，无需真机/模拟器</span></div>
+</div>
+
+<h2 id="intro">1. 概述与运行方式</h2>
+<p>测试覆盖了下载的整条链路：任务构建与参数校验、调度器的并发/排队/取消、<code>DownloadCall</code> 的执行与重试、断点信息的本地/远端校验、连接与读取拦截器、多块并发写盘与断点同步、回调分发与各级 Listener，以及 Room 断点库、OkHttp 连接、FileDownloader 兼容层和 Kotlin 协程扩展。测试都运行在 JVM 上，需要 Android 环境（<code>Context</code>、<code>Uri</code>、<code>SQLite</code> 等）的类用 Robolectric 提供。</p>
+<h3>怎么运行</h3>
+<pre><code># 全部模块的全部单元测试
+./gradlew test
+
+# 只跑某一个模块
+./gradlew :okdownload:testDebugUnitTest
+./gradlew :okdownload-breakpoint-sqlite:testDebugUnitTest
+
+# 只跑某一个测试类（或某个方法）
+./gradlew :okdownload:testDebugUnitTest --tests "com.liulishuo.okdownload.DownloadTaskTest"
+./gradlew :okdownload:testDebugUnitTest --tests "com.liulishuo.okdownload.DownloadTaskTest.constructor_path"</code></pre>
+<p>运行后的 HTML 报告在 <code>&lt;module&gt;/build/reports/tests/testDebugUnitTest/index.html</code>，例如 <code>okdownload/build/reports/tests/testDebugUnitTest/index.html</code>。</p>
+<h3>用到的测试工具</h3>
+<table>
+<tr><th>工具</th><th>用在哪里</th><th>作用</th></tr>
+<tr><td>JUnit 4</td><td>全部模块</td><td><code>@Test</code> / <code>@Before</code> / <code>@Test(expected = …)</code>；原先的 <code>ExpectedException</code> 规则已改为 <code>assertThrows</code></td></tr>
+<tr><td>Robolectric</td><td>okdownload、breakpoint-sqlite、filedownloader、kotlin-enhance</td><td>在 JVM 上提供 Android 框架类（Context、Uri、Handler、SQLite 等）</td></tr>
+<tr><td>Mockito + mockito-kotlin</td><td>okdownload、breakpoint-sqlite、connection-okhttp、filedownloader</td><td>mock / spy / verify；mockito-kotlin 提供 <code>whenever</code>、<code>any()</code>、<code>argumentCaptor</code> 等 Kotlin 友好写法</td></tr>
+<tr><td>MockK</td><td>kotlin-enhance</td><td><code>@MockK</code>、<code>every</code>/<code>verify</code>、<code>spyk</code>、<code>mockkObject</code>（如 mock <code>StatusUtil</code> 单例）</td></tr>
+<tr><td>AssertJ</td><td>全部模块</td><td>流式断言 <code>assertThat(…)</code></td></tr>
+<tr><td>kotlinx-coroutines</td><td>kotlin-enhance</td><td>协程测试用 <code>runBlocking</code>、<code>withTimeout</code>、<code>async</code>/<code>launch</code>；<code>kotlinx-coroutines-test</code> 已在依赖中声明，当前测试未直接使用</td></tr>
+<tr><td>androidx.test core</td><td>breakpoint-sqlite</td><td><code>ApplicationProvider</code> 获取 Context，配合 Room 内存数据库</td></tr>
+</table>
+<h2 id="summary">2. 模块统计</h2>
+<table>
+<tr><th>模块</th><th>测试类</th><th>测试数</th><th>覆盖内容</th></tr>
+<tr><td><a href="#m-okdownload"><code>okdownload</code></a><br><span style="color:var(--muted);font-size:13px">核心库</span></td><td>50</td><td><b>481</b></td><td>任务模型、调度器、DownloadCall 下载主流程、断点信息与本地/远端校验、拦截器链、多块写盘、回调分发、各类 Listener 与工具类</td></tr>
+<tr><td><a href="#m-okdownload-breakpoint-sqlite"><code>okdownload-breakpoint-sqlite</code></a><br><span style="color:var(--muted);font-size:13px">断点持久化（Room）</span></td><td>7</td><td><b>60</b></td><td>Room 断点库的增删改查、旧 SQLite 库迁移、BreakpointStoreOnSQLite 与 Remit 延迟落库机制</td></tr>
+<tr><td><a href="#m-okdownload-connection-okhttp"><code>okdownload-connection-okhttp</code></a><br><span style="color:var(--muted);font-size:13px">OkHttp 连接</span></td><td>1</td><td><b>14</b></td><td>基于 OkHttp3 的 DownloadConnection：请求头、HEAD/GET、响应读取与重定向</td></tr>
+<tr><td><a href="#m-okdownload-filedownloader"><code>okdownload-filedownloader</code></a><br><span style="color:var(--muted);font-size:13px">FileDownloader 兼容层</span></td><td>9</td><td><b>55</b></td><td>把旧 FileDownloader API 适配到 OkDownload：任务适配、监听回调转换、进度/重试辅助、队列与多跳重定向</td></tr>
+<tr><td><a href="#m-okdownload-kotlin-enhance"><code>okdownload-kotlin-enhance</code></a><br><span style="color:var(--muted);font-size:13px">Kotlin 扩展</span></td><td>11</td><td><b>47</b></td><td>Listener 的 Kotlin DSL 扩展、协程 await/execute/enqueue 扩展、DownloadProgress/DownloadResult 与 progressFlow</td></tr>
+<tr><td><b>合计</b></td><td><b>78</b></td><td><b>657</b></td><td></td></tr>
+</table>
+<div class="figure"><div class="bars">
+  <code>okdownload</code><div class="track"><div class="fill" style="width:100.0%"></div></div><b>481</b>
+  <code>okdownload-breakpoint-sqlite</code><div class="track"><div class="fill" style="width:12.5%"></div></div><b>60</b>
+  <code>okdownload-connection-okhttp</code><div class="track"><div class="fill" style="width:2.9%"></div></div><b>14</b>
+  <code>okdownload-filedownloader</code><div class="track"><div class="fill" style="width:11.4%"></div></div><b>55</b>
+  <code>okdownload-kotlin-enhance</code><div class="track"><div class="fill" style="width:9.8%"></div></div><b>47</b>
+</div></div>
+<p class="caption">各模块测试方法数量。</p>
+
+<h2 id="m-okdownload">3. okdownload <span style="color:var(--muted);font-weight:400;font-size:16px">核心库 · 50 个类 / 481 个测试</span></h2>
+<p>任务模型、调度器、DownloadCall 下载主流程、断点信息与本地/远端校验、拦截器链、多块写盘、回调分发、各类 Listener 与工具类。</p>
+<details class="tc" id="c-DownloadContextTest" data-cls="DownloadContextTest">
+<summary><span class="cls">DownloadContextTest</span><span class="tag info">15 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadContext</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.DownloadContext</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/DownloadContext.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/DownloadContextTest.kt</code></p>
+<p class="purpose">验证批量下载上下文：串行/并行启动、队列监听回调、停止、Builder 绑定任务时继承 QueueSet 公共配置以及替换/解绑任务。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">startOnSerial</td><td class="d">startOnSerial(listener) 会调用 start(listener, true) 以串行方式启动。</td></tr>
+<tr><td class="i">2</td><td class="m">startOnParallel</td><td class="d">startOnParallel(listener) 会调用 start(listener, false) 以并行方式启动。</td></tr>
+<tr><td class="i">3</td><td class="m">start_serialNonStartedCallbackToUI</td><td class="d">串行启动时上下文已被停止（isStarted=false），两个任务都不执行，且因首个任务要求 UI 线程回调，queueEnd 通过 Handler.post 回调。</td></tr>
+<tr><td class="i">4</td><td class="m">start_serialNonStartedCallbackDirectly</td><td class="d">串行执行完第一个任务后上下文被停止，第二个任务不执行，queueEnd 直接回调而不经 Handler.post。</td></tr>
+<tr><td class="i">5</td><td class="m">start_withoutQueueListener</td><td class="d">无队列监听时串行启动会依次执行两个任务并把 isStarted 置 true；并行启动时调用 dispatcher.enqueue(tasks)，任务监听器就是传入的 listener。</td></tr>
+<tr><td class="i">6</td><td class="m">start_withQueueListener</td><td class="d">有队列监听时并行启动，任务监听器被包装为 DownloadListenerBunch，且传入的 listener 排在第 0 位、先于队列附加监听回调。</td></tr>
+<tr><td class="i">7</td><td class="m">stop</td><td class="d">stop() 会把 isStarted 置为 false 并调用 DownloadDispatcher.cancel(tasks) 取消所有任务。</td></tr>
+<tr><td class="i">8</td><td class="m">builder_bindSetTask</td><td class="d">bindSetTask(task) 后 Builder 的已绑定列表只包含该任务。</td></tr>
+<tr><td class="i">9</td><td class="m">setListener</td><td class="d">Builder.setListener 设置的 DownloadContextListener 会成为 build() 出来的上下文的 contextListener。</td></tr>
+<tr><td class="i">10</td><td class="m">builder_bind_noSetUri</td><td class="d">QueueSet 未设置父目录时调用 bind(&quot;url&quot;) 抛出 IllegalArgumentException。</td></tr>
+<tr><td class="i">11</td><td class="m">builder_bind</td><td class="d">设置父目录 Uri 后 bind(url) 生成的任务带上该 url 和 Uri；QueueSet 中的请求头、各类缓冲大小、同步间隔、UI 回调、进度回调间隔、tag、passIfAlreadyCompleted、wifiRequired 都会依次应用到绑定的任务 Builder 上。</td></tr>
+<tr><td class="i">12</td><td class="m">setParentFile</td><td class="d">setParentPath / setParentPathFile 传目录时 dirUri 路径为其绝对路径，传入一个已存在的普通文件时抛出 IllegalArgumentException。</td></tr>
+<tr><td class="i">13</td><td class="m">unbind</td><td class="d">按 id 或按任务对象 unbind 都能把任务从已绑定列表中移除。</td></tr>
+<tr><td class="i">14</td><td class="m">replaceTask</td><td class="d">通过 alter().replaceTask(old, new) 可将上下文任务数组中的旧任务替换为新任务。</td></tr>
+<tr><td class="i">15</td><td class="m">queueAttachListener</td><td class="d">QueueAttachListener 管理 2 个任务，第一个结束时回调 taskEnd 剩余数 1 且不回调 queueEnd，第二个结束时剩余数 0 并回调 queueEnd。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadSerialQueueTest" data-cls="DownloadSerialQueueTest">
+<summary><span class="cls">DownloadSerialQueueTest</span><span class="tag info">14 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadSerialQueue</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.DownloadSerialQueue</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/DownloadSerialQueue.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/DownloadSerialQueueTest.kt</code></p>
+<p class="purpose">验证串行下载队列：按优先级排序入队、暂停/恢复/关闭、循环逐个执行任务，以及正在运行任务的跟踪。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">setListener</td><td class="d">setListener 用新监听器替换原监听器（旧的不再在 listenerBunch 中）。</td></tr>
+<tr><td class="i">2</td><td class="m">enqueue</td><td class="d">先入队 task2 再入队 task1（task1 比较更小）时，队列按排序变为 [task1, task2]。</td></tr>
+<tr><td class="i">3</td><td class="m">enqueue_newLooper</td><td class="d">暂停中或已在循环时 enqueue 不启动新循环；未暂停且未循环时 enqueue 会 startNewLooper 并把 looping 置为 true。</td></tr>
+<tr><td class="i">4</td><td class="m">pause</td><td class="d">pause() 之后 paused 为 true。</td></tr>
+<tr><td class="i">5</td><td class="m">pause_isRunning_cancel</td><td class="d">暂停时若有正在运行的任务，会取消它并把它放回队列头部。</td></tr>
+<tr><td class="i">6</td><td class="m">resume</td><td class="d">暂停且队列非空时 resume() 启动新循环，paused 变为 false、looping 变为 true。</td></tr>
+<tr><td class="i">7</td><td class="m">resume_notPaused</td><td class="d">未处于暂停状态时 resume() 什么都不做（不启动循环）。</td></tr>
+<tr><td class="i">8</td><td class="m">resume_listNotEmpty_unpark</td><td class="d">暂停状态下队列里有任务时，resume() 会启动新循环继续执行。</td></tr>
+<tr><td class="i">9</td><td class="m">getWorkingTaskId</td><td class="d">无运行任务时 workingTaskId 为 ID_INVALID，有运行任务时返回该任务的 id。</td></tr>
+<tr><td class="i">10</td><td class="m">getWaitingTaskCount</td><td class="d">waitingTaskCount 从 0 变为 1，等于队列中等待任务数。</td></tr>
+<tr><td class="i">11</td><td class="m">shutdown</td><td class="d">shutdown() 取消正在运行的任务、标记 shutedDown，并返回尚未执行的任务列表 [task1]。</td></tr>
+<tr><td class="i">12</td><td class="m">run</td><td class="d">队列为空时 run() 结束循环；暂停时不执行任何任务；未暂停时依次 execute 两个任务、各从队首移除一次，最后 looping 为 false。</td></tr>
+<tr><td class="i">13</td><td class="m">taskStart</td><td class="d">taskStart 回调后 runningTask 记录为该任务。</td></tr>
+<tr><td class="i">14</td><td class="m">taskEnd</td><td class="d">taskEnd 回调后 runningTask 被清空为 null。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadTaskTest" data-cls="DownloadTaskTest">
+<summary><span class="cls">DownloadTaskTest</span><span class="tag info">16 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadTask</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.DownloadTask</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/DownloadTask.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/DownloadTaskTest.kt</code></p>
+<p class="purpose">验证 DownloadTask 及其 Builder 的构建参数、文件路径/文件名推断、equals 判定、标签与配置项、入队/执行/取消委托以及辅助方法。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">addHeader</td><td class="d">Builder 对同一个 key 多次 addHeader 会累积多个值，不同 key 分别保存，build 后 headerMapFields 中 key1 含两个值、key2 含一个值。</td></tr>
+<tr><td class="i">2</td><td class="m">setHeaderMapFields</td><td class="d">Builder.setHeaderMapFields 传入的 Map 原样成为任务的 headerMapFields。</td></tr>
+<tr><td class="i">3</td><td class="m">enqueue</td><td class="d">静态 DownloadTask.enqueue(tasks, listener) 为每个任务设置同一个 listener，并把整组任务交给 downloadDispatcher.enqueue。</td></tr>
+<tr><td class="i">4</td><td class="m">equal</td><td class="d">同 url 下，“目录+setFilename”与“完整文件路径”的任务相等；目录相同但文件名缺失或不同则不相等；文件名由响应确定后，与未指定文件名或文件名等于响应文件名的任务相等。</td></tr>
+<tr><td class="i">5</td><td class="m">toBuilder</td><td class="d">toBuilder() 复制 url、uri、文件名；toBuilder(新url, 新文件uri) 使用新 url 和新文件名；以同一文件 uri 重建时目标文件不变。</td></tr>
+<tr><td class="i">6</td><td class="m">profile</td><td class="d">Builder 设置的读/刷/同步缓冲大小、同步间隔、回调最小间隔、自动回调到 UI 线程、仅 WiFi 等配置都能正确读出，并验证 tag/addTag/removeTag、lastCallbackProcessTs 与 setTags 复制标签。</td></tr>
+<tr><td class="i">7</td><td class="m">operation</td><td class="d">task.enqueue/execute 会设置 listener 并分别委托给 dispatcher.enqueue/execute，task.cancel 委托给 dispatcher.cancel。</td></tr>
+<tr><td class="i">8</td><td class="m">taskBuilder_constructWithFile</td><td class="d">用 File 构建：不存在的文件或已存在的文件都作为目标文件；已存在的目录只作为父目录且文件名为 null；“/path” 被视为文件，父目录为 “/”。</td></tr>
+<tr><td class="i">9</td><td class="m">taskHideWrapper</td><td class="d">TaskHideWrapper 的静态方法分别转调任务的 lastCallbackProcessTs 读写和 setBreakpointInfo。</td></tr>
+<tr><td class="i">10</td><td class="m">getInfo</td><td class="d">store 中 id 1 对应某 BreakpointInfo 时，task.info 返回该 info。</td></tr>
+<tr><td class="i">11</td><td class="m">mockTaskForCompare</td><td class="d">对“目录+文件名”、“仅目录”、“不存在的路径”三种任务调用 mock(0) 生成的 IdentifiedTask 与原任务 compareIgnoreId 都为 true。</td></tr>
+<tr><td class="i">12</td><td class="m">constructor_path</td><td class="d">覆盖各种 parent/filename 组合与 setFilenameFromResponse 开关下 filename、file、parentFile 的推断结果；传入文件却要求从响应取文件名，或传入目录却禁止从响应取文件名时抛 IllegalArgumentException；并验证 setConnectionCount、setPreAllocateLength 被保存。</td></tr>
+<tr><td class="i">13</td><td class="m">taskToString</td><td class="d">toString() 以 “@id@url@文件绝对路径” 结尾。</td></tr>
+<tr><td class="i">14</td><td class="m">replaceListener</td><td class="d">enqueue 设置 listener 后，replaceListener 把任务的 listener 替换为新的监听器。</td></tr>
+<tr><td class="i">15</td><td class="m">mockTaskForCompare_justId</td><td class="d">DownloadTask.mockTaskForCompare(1) 返回 id 为 1、url 为 EMPTY_URL、filename 为 null、parentFile 为 EMPTY_FILE 的 IdentifiedTask。</td></tr>
+<tr><td class="i">16</td><td class="m">redirectLocation</td><td class="d">设置 redirectLocation 后可原样读回。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-OkDownloadProviderTest" data-cls="OkDownloadProviderTest">
+<summary><span class="cls">OkDownloadProviderTest</span><span class="tag info">6 个测试</span><span style="color:var(--muted);font-size:13px">→ OkDownloadProvider</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.OkDownloadProvider</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/OkDownloadProvider.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/OkDownloadProviderTest.kt</code></p>
+<p class="purpose">验证用于自动获取 Context 的空壳 ContentProvider 各个 CRUD 方法都返回无副作用的默认值。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">onCreate</td><td class="d">调用 onCreate() → 返回 true，表示 Provider 初始化成功。</td></tr>
+<tr><td class="i">2</td><td class="m">query</td><td class="d">以任意 Uri 调用 query() → 返回 null。</td></tr>
+<tr><td class="i">3</td><td class="m">getType</td><td class="d">以任意 Uri 调用 getType() → 返回 null。</td></tr>
+<tr><td class="i">4</td><td class="m">insert</td><td class="d">以任意 Uri 调用 insert() → 返回 null。</td></tr>
+<tr><td class="i">5</td><td class="m">delete</td><td class="d">以任意 Uri 调用 delete() → 返回 0（没有删除任何行）。</td></tr>
+<tr><td class="i">6</td><td class="m">update</td><td class="d">以任意 Uri 调用 update() → 返回 0（没有更新任何行）。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-OkDownloadTest" data-cls="OkDownloadTest">
+<summary><span class="cls">OkDownloadTest</span><span class="tag info">5 个测试</span><span style="color:var(--muted);font-size:13px">→ OkDownload</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.OkDownload</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/OkDownload.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/OkDownloadTest.kt</code></p>
+<p class="purpose">验证全局单例 OkDownload 的创建、自定义组件注入以及单例只能设置一次的约束。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">setSingleInstance_onlyOnceValid</td><td class="d">第一次 setSingletonInstance 后 with() 返回该实例，第二次再设置 → 抛出 IllegalArgumentException。</td></tr>
+<tr><td class="i">2</td><td class="m">create_NoParam</td><td class="d">Builder 不传任何组件直接 build → 各组件均为默认实现（BreakpointStoreOnCache、DownloadUrlConnection.Factory、默认 DownloadStrategy 等）。</td></tr>
+<tr><td class="i">3</td><td class="m">create_WithParam</td><td class="d">Builder 传入自定义的 dispatcher、store、连接工厂、输出流工厂、文件策略、下载策略和 monitor → build 出的实例原样持有这些对象。</td></tr>
+<tr><td class="i">4</td><td class="m">with_noValidContext</td><td class="d">OkDownloadProvider.context 与单例都为 null 时调用 with() → 抛出 IllegalStateException。</td></tr>
+<tr><td class="i">5</td><td class="m">with_valid</td><td class="d">OkDownloadProvider.context 已设置且单例为空时调用 with() → 自动创建并返回非空实例。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-RedirectUtilTest" data-cls="RedirectUtilTest">
+<summary><span class="cls">RedirectUtilTest</span><span class="tag info">3 个测试</span><span style="color:var(--muted);font-size:13px">→ RedirectUtil</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.RedirectUtil</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/RedirectUtil.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/RedirectUtilTest.kt</code></p>
+<p class="purpose">验证重定向状态码判断以及从响应头读取 Location 的逻辑。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">isRedirect</td><td class="d">301/302/303/300/307/308 都判定为重定向，202 → 判定为非重定向。</td></tr>
+<tr><td class="i">2</td><td class="m">getRedirectedUrl_thrownProtocolException</td><td class="d">响应码 302 但没有 Location 头 → 抛出 ProtocolException，消息包含 &quot;can&#x27;t find Location field&quot;。</td></tr>
+<tr><td class="i">3</td><td class="m">getRedirectUrl</td><td class="d">响应码 302 且 Location 为 http://redirect → 返回该地址。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-SpeedCalculatorTest" data-cls="SpeedCalculatorTest">
+<summary><span class="cls">SpeedCalculatorTest</span><span class="tag info">9 个测试</span><span style="color:var(--muted);font-size:13px">→ SpeedCalculator</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.SpeedCalculator</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/SpeedCalculator.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/SpeedCalculatorTest.kt</code></p>
+<p class="purpose">通过伪造当前时间，验证下载速度（瞬时、平均、格式化字符串）的计算。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">calculate</td><td class="d">在 66/86/96ms 等时间点分批累加 10/20/60/10 字节 → 瞬时速度依次为 30000、3000、1000 B/s，总字节 100、从开始的平均速度 3333 B/s，reset 后归零。</td></tr>
+<tr><td class="i">2</td><td class="m">speed</td><td class="d">66ms 下载 1000 字节，不足 500ms 时 speed() 返回 &quot;0 B/s&quot;，到 566ms 返回 &quot;2.0 kB/s&quot;，再过不足 1 秒仍沿用上次的 &quot;2.0 kB/s&quot;。</td></tr>
+<tr><td class="i">3</td><td class="m">instantSpeed</td><td class="d">instantSpeed() 直接返回 getSpeedWithSIAndFlush() 的结果。</td></tr>
+<tr><td class="i">4</td><td class="m">lastSpeed</td><td class="d">bytesPerSecond 为 1 → lastSpeed() 返回 &quot;1 B/s&quot;。</td></tr>
+<tr><td class="i">5</td><td class="m">getInstantSpeedDurationMillis</td><td class="d">当前时间 2、上次时间戳 1 → instantSpeedDurationMillis 为 1。</td></tr>
+<tr><td class="i">6</td><td class="m">getSpeedWithBinaryAndFlush</td><td class="d">瞬时速度 1054 B/s → 二进制单位格式化为 &quot;1.0 KiB/s&quot;。</td></tr>
+<tr><td class="i">7</td><td class="m">getSpeedWithSIAndFlush</td><td class="d">瞬时速度 1054 B/s → SI 单位格式化为 &quot;1.1 kB/s&quot;。</td></tr>
+<tr><td class="i">8</td><td class="m">averageSpeed</td><td class="d">averageSpeed() 直接返回 speedFromBegin() 的结果。</td></tr>
+<tr><td class="i">9</td><td class="m">speedFromBegin</td><td class="d">bytesPerSecondFromBegin 为 1 → speedFromBegin() 返回 &quot;1 B/s&quot;。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-StatusUtilTest" data-cls="StatusUtilTest">
+<summary><span class="cls">StatusUtilTest</span><span class="tag info">8 个测试</span><span style="color:var(--muted);font-size:13px">→ StatusUtil</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.StatusUtil</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/StatusUtil.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/StatusUtilTest.kt</code></p>
+<p class="purpose">验证 StatusUtil 根据本地文件、断点存储和调度器状态推断任务状态（完成/运行/等待/空闲/未知）以及获取当前断点信息。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">getStatus</td><td class="d">文件已存在时状态为 COMPLETED；不给文件名时为 UNKNOWN；调度器报告运行中为 RUNNING；报告等待中为 PENDING。</td></tr>
+<tr><td class="i">2</td><td class="m">isCompleted</td><td class="d">文件不存在时为 false，文件存在为 true；但存储中还有该任务的断点信息（未下完）时又变为 false。</td></tr>
+<tr><td class="i">3</td><td class="m">isCompletedOrUnknown_infoNotExist</td><td class="d">无断点信息时：仅内存存储或文件被标脏为 UNKNOWN；存储中找不到文件名或找到的文件不存在为 UNKNOWN；找到且文件存在或任务自带文件名且存在为 COMPLETED。</td></tr>
+<tr><td class="i">4</td><td class="m">isCompletedOrUnknown_infoExist</td><td class="d">有断点信息时：无文件名、文件名不一致、文件不存在为 UNKNOWN；已下偏移小于总长为 IDLE；偏移等于总长为 COMPLETED；总长为 0 为 UNKNOWN。</td></tr>
+<tr><td class="i">5</td><td class="m">getCurrentInfo</td><td class="d">getCurrentInfo(task) 返回的是存储中断点信息的 copy()，而不是原对象。</td></tr>
+<tr><td class="i">6</td><td class="m">createFinder</td><td class="d">createFinder 不给文件名时只有父目录、file 为 null；给出文件名时 file 指向父目录下的该文件。</td></tr>
+<tr><td class="i">7</td><td class="m">isSameTaskPendingOrRunning</td><td class="d">调度器能找到相同任务时返回 true，找不到时返回 false。</td></tr>
+<tr><td class="i">8</td><td class="m">getCurrentInfo_urlParentPathFilename</td><td class="d">用 url + 父目录 + 文件名查询当前信息时，同样返回存储中断点信息的 copy()。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-UnifiedListenerManagerTest" data-cls="UnifiedListenerManagerTest">
+<summary><span class="cls">UnifiedListenerManagerTest</span><span class="tag info">9 个测试</span><span style="color:var(--muted);font-size:13px">→ UnifiedListenerManager</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.UnifiedListenerManager</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/UnifiedListenerManager.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/UnifiedListenerManagerTest.kt</code></p>
+<p class="purpose">验证统一监听管理器：按任务 id 挂载/卸载多个监听器，用一个 hostListener 把回调分发给该任务的所有监听器，以及任务结束时自动移除。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">detachListener</td><td class="d">detachListener(task, listener) 移除该任务下的监听器；detachListener(listener) 不看任务，把所有任务中的该监听器移除，映射表最终为空。</td></tr>
+<tr><td class="i">2</td><td class="m">attachListener</td><td class="d">attachListener 后任务 2 的监听列表只含该监听器；挂载 DownloadListener1 时会调用 setAlwaysRecoverAssistModelIfNotSet(true)。</td></tr>
+<tr><td class="i">3</td><td class="m">attachAndEnqueueIfNotRun</td><td class="d">任务已在等待/运行时只挂载监听器不 enqueue；任务不在运行时挂载并以 hostListener 调用 task.enqueue。</td></tr>
+<tr><td class="i">4</td><td class="m">executeTaskWithUnifiedListener</td><td class="d">executeTaskWithUnifiedListener 先挂载监听器，再以 hostListener 同步 execute 任务。</td></tr>
+<tr><td class="i">5</td><td class="m">hostListener</td><td class="d">hostListener 收到的全部 11 种回调都会转发给任务 1 上挂载的两个监听器，未挂载监听器的任务 2 不会被转发。</td></tr>
+<tr><td class="i">6</td><td class="m">taskEnd_detachListener</td><td class="d">任务 id 在自动移除列表中时，hostListener 收到 taskEnd(CANCELED) 后清除该任务的所有监听器。</td></tr>
+<tr><td class="i">7</td><td class="m">detachListener_taskId</td><td class="d">detachListener(1) 按任务 id 移除该任务的全部监听器。</td></tr>
+<tr><td class="i">8</td><td class="m">addAutoRemoveListenersWhenTaskEnd</td><td class="d">对同一 id 调用两次 addAutoRemoveListenersWhenTaskEnd(1)，列表中只记录一次。</td></tr>
+<tr><td class="i">9</td><td class="m">removeAutoRemoveListenersWhenTaskEnd</td><td class="d">removeAutoRemoveListenersWhenTaskEnd(1) 把 id 1 从自动移除列表中删除。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-IdentifiedTaskTest" data-cls="IdentifiedTaskTest">
+<summary><span class="cls">IdentifiedTaskTest</span><span class="tag info">5 个测试</span><span style="color:var(--muted);font-size:13px">→ IdentifiedTask</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.IdentifiedTask</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/IdentifiedTask.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/IdentifiedTaskTest.kt</code></p>
+<p class="purpose">验证 compareIgnoreId 在忽略 id 的情况下按 URL、文件路径、父目录、文件名判断两个任务是否相同。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">compareIgnoreId_url</td><td class="d">另一任务 URL 不同 → 返回 false，改为相同 URL → 返回 true。</td></tr>
+<tr><td class="i">2</td><td class="m">compareIgnoreId_providedPathFile</td><td class="d">另一任务指定路径与父目录都不同 → false，指定路径改为相同 → true。</td></tr>
+<tr><td class="i">3</td><td class="m">compareIgnoreId_parentPath</td><td class="d">指定路径和父目录都不同 → false，父目录改为相同（且文件名相同）→ true。</td></tr>
+<tr><td class="i">4</td><td class="m">compareIgnoreId_filename</td><td class="d">指定路径不同、父目录相同时，文件名为 null 或不同 → false，文件名相同 → true。</td></tr>
+<tr><td class="i">5</td><td class="m">compareIgnoreId_falseEmpty</td><td class="d">两个只带 id 的空比较任务（mockTaskForCompare）互相比较甚至与自身比较 → 都返回 false。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-NamedRunnableTest" data-cls="NamedRunnableTest">
+<summary><span class="cls">NamedRunnableTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ NamedRunnable</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.NamedRunnable</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/NamedRunnable.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/NamedRunnableTest.kt</code></p>
+<p class="purpose">验证带名字的 Runnable 的执行流程：execute → (interrupted) → finished，并恢复线程名。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">run_nonInterrupt</td><td class="d">正常执行 run() → 调用 execute 和 finished、不调用 interrupted，且线程名恢复为原来的 &quot;oldName&quot;。</td></tr>
+<tr><td class="i">2</td><td class="m">run_interrupt</td><td class="d">execute 抛出 InterruptedException → 依次调用 execute、interrupted、finished。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-UtilTest" data-cls="UtilTest">
+<summary><span class="cls">UtilTest</span><span class="tag info">26 个测试</span><span style="color:var(--muted);font-size:13px">→ Util</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.Util</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/Util.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/UtilTest.kt</code></p>
+<p class="purpose">验证核心工具类：日志转发、字符串/MD5/字节格式化、分块组装、Content-Length 与 Content-Range 解析、网络状态判断、content:// Uri 查询及请求头处理。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">setLogger</td><td class="d">给 Util.logger 赋值自定义 Logger 后读取到的就是同一个对象。</td></tr>
+<tr><td class="i">2</td><td class="m">e</td><td class="d">调用 enableConsoleLog() 后 Util.e 不再转发给自定义 Logger；重新设置 Logger 后 Util.e 会转发 (tag, msg, e)。</td></tr>
+<tr><td class="i">3</td><td class="m">w</td><td class="d">调用 enableConsoleLog() 后 Util.w 不转发给自定义 Logger；重新设置 Logger 后会转发 (tag, msg)。</td></tr>
+<tr><td class="i">4</td><td class="m">d</td><td class="d">调用 enableConsoleLog() 后 Util.d 不转发给自定义 Logger；重新设置 Logger 后会转发 (tag, msg)。</td></tr>
+<tr><td class="i">5</td><td class="m">i</td><td class="d">调用 enableConsoleLog() 后 Util.i 不转发给自定义 Logger；重新设置 Logger 后会转发 (tag, msg)。</td></tr>
+<tr><td class="i">6</td><td class="m">isEmpty</td><td class="d">isEmpty 对 null 和 &quot;&quot; 返回 true，对 &quot;1&quot; 返回 false。</td></tr>
+<tr><td class="i">7</td><td class="m">threadFactory</td><td class="d">threadFactory(&quot;name&quot;, true) 创建的线程名为 &quot;name&quot; 且为守护线程。</td></tr>
+<tr><td class="i">8</td><td class="m">md5</td><td class="d">md5(&quot;abc&quot;) 和 md5(&quot;&quot;) 分别返回标准的 32 位十六进制 MD5 值。</td></tr>
+<tr><td class="i">9</td><td class="m">isCorrectFull</td><td class="d">isCorrectFull(1, 2) 为 false，当前长度等于总长度 (2, 2) 时为 true。</td></tr>
+<tr><td class="i">10</td><td class="m">resetBlockIfDirty_offsetLessThan0_reset</td><td class="d">分块 currentOffset 为 -1 时 resetBlockIfDirty 会调用 resetBlock() 重置该块。</td></tr>
+<tr><td class="i">11</td><td class="m">resetBlockIfDirty_offsetLargerThanContent_reset</td><td class="d">分块长度为 1 而已下载偏移增加到 2（超出内容长度）时会重置该块。</td></tr>
+<tr><td class="i">12</td><td class="m">getFreeSpaceBytes</td><td class="d">StatFs.availableBytes 为 2 时 getFreeSpaceBytes 返回 2。</td></tr>
+<tr><td class="i">13</td><td class="m">humanReadableBytes</td><td class="d">1054 字节按 SI 单位格式化为 &quot;1.1 kB&quot;，按二进制单位格式化为 &quot;1.0 KiB&quot;。</td></tr>
+<tr><td class="i">14</td><td class="m">createDefaultDatabase</td><td class="d">用 mock Context 调用 createDefaultDatabase 不抛异常（冒烟测试）。</td></tr>
+<tr><td class="i">15</td><td class="m">createDefaultConnectionFactory</td><td class="d">调用 createDefaultConnectionFactory 不抛异常（冒烟测试）。</td></tr>
+<tr><td class="i">16</td><td class="m">assembleBlock_oneBlock</td><td class="d">策略不使用多块时，长度 10 的资源只组装出一个 start=0、current=0、length=10 的分块。</td></tr>
+<tr><td class="i">17</td><td class="m">assembleBlock_multiBlock</td><td class="d">即使策略声明多块并建议 3 块，assembleBlock 仍只添加一个覆盖全部 10 字节的分块（为适配 targetSdk 29 改为单块）。</td></tr>
+<tr><td class="i">18</td><td class="m">parseContentLength</td><td class="d">parseContentLength 对 null 和非法值 &quot;-&quot; 返回 CHUNKED_CONTENT_LENGTH，对 &quot;123&quot; 返回 123。</td></tr>
+<tr><td class="i">19</td><td class="m">parseContentLengthFromContentRange</td><td class="d">&quot;bytes 200-1000/67589&quot; 解析出长度 801；null、空串和 &quot;invalid&quot; 都返回 CHUNKED_CONTENT_LENGTH。</td></tr>
+<tr><td class="i">20</td><td class="m">isNetworkNotOnWifiType</td><td class="d">ConnectivityManager 为 null、无活动网络或移动网络时返回 true，仅 Wi-Fi 时返回 false。</td></tr>
+<tr><td class="i">21</td><td class="m">isNetworkAvailable</td><td class="d">manager 为 null 时视为可用返回 true；无活动网络或未连接返回 false；已连接返回 true。</td></tr>
+<tr><td class="i">22</td><td class="m">getFilenameFromContentUri</td><td class="d">ContentResolver 查询返回 null 游标时文件名为 null，返回有效游标时取到 &quot;filename&quot;。</td></tr>
+<tr><td class="i">23</td><td class="m">getSizeFromContentUri</td><td class="d">查询返回 null 游标时大小为 0，有效游标时返回 1 并关闭游标。</td></tr>
+<tr><td class="i">24</td><td class="m">addUserRequestHeaderField</td><td class="d">header1 有两个值、header2 有一个值时，会对连接调用 3 次 addHeader，逐个添加全部名值对。</td></tr>
+<tr><td class="i">25</td><td class="m">inspectUserHeader</td><td class="d">普通自定义头可通过校验；包含 Range 或 If-Match 时都会抛出 &quot;If-Match and Range only can be handle by internal!&quot; 的 IOException（两种情况分别断言）。</td></tr>
+<tr><td class="i">26</td><td class="m">addDefaultUserAgent</td><td class="d">addDefaultUserAgent 会给连接添加 User-Agent 头，值为 &quot;OkDownload/&quot; + 版本号。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-BlockInfoTest" data-cls="BlockInfoTest">
+<summary><span class="cls">BlockInfoTest</span><span class="tag info">4 个测试</span><span style="color:var(--muted);font-size:13px">→ BlockInfo</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.BlockInfo</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/breakpoint/BlockInfo.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/breakpoint/BlockInfoTest.kt</code></p>
+<p class="purpose">验证单个分块信息的偏移累加、深拷贝、右边界计算和 chunked 长度。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">increase</td><td class="d">BlockInfo(0, 1000, 0) 增加 123 → currentOffset 为 123。</td></tr>
+<tr><td class="i">2</td><td class="m">copyNotClone</td><td class="d">原块偏移 1 时 copy 后只给副本再加 1 → 原块仍为 1，副本为 2（互不共享）。</td></tr>
+<tr><td class="i">3</td><td class="m">getRangeRight</td><td class="d">BlockInfo(0, 3, 1) 的 rangeRight 为 2，BlockInfo(12, 6, 2) 的 rangeRight 为 17（起点 + 长度 - 1）。</td></tr>
+<tr><td class="i">4</td><td class="m">chunked</td><td class="d">以 CHUNKED_CONTENT_LENGTH 作为长度创建 → contentLength 原样保持该特殊值。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-BreakpointInfoTest" data-cls="BreakpointInfoTest">
+<summary><span class="cls">BreakpointInfoTest</span><span class="tag info">8 个测试</span><span style="color:var(--muted);font-size:13px">→ BreakpointInfo</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.BreakpointInfo</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/breakpoint/BreakpointInfo.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/breakpoint/BreakpointInfoTest.kt</code></p>
+<p class="purpose">验证断点信息的文件路径、拷贝、总偏移/总长度计算以及与任务是否同源的判断。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">getPath</td><td class="d">文件名为 null → file 为 null；父目录 /sdcard + 文件名 abc → file 为 /sdcard/abc。</td></tr>
+<tr><td class="i">2</td><td class="m">copyNotClone</td><td class="d">copy() 后块对象是新的实例，且 isChunked=true 被保留。</td></tr>
+<tr><td class="i">3</td><td class="m">getTotalOffset</td><td class="d">三个块当前偏移分别为 10、18、66 → totalOffset 为 94。</td></tr>
+<tr><td class="i">4</td><td class="m">getTotalLength_chunked</td><td class="d">chunked 模式下 → totalLength 直接等于 totalOffset（此处为 1）。</td></tr>
+<tr><td class="i">5</td><td class="m">getTotalLength</td><td class="d">三个块长度分别为 10、18、66（与当前偏移无关）→ totalLength 为 94。</td></tr>
+<tr><td class="i">6</td><td class="m">isSameFrom</td><td class="d">依次覆盖：任务没文件名 → false；文件名相同 → true；断点无文件名而任务文件名来自响应且任务也无文件名 → true；URL 不同 → false 等组合。</td></tr>
+<tr><td class="i">7</td><td class="m">copyWithReplaceId</td><td class="d">copyWithReplaceId(2) → 新对象 id 为 2，URL、文件、块数、chunked 标记保留，块为新实例但范围相同。</td></tr>
+<tr><td class="i">8</td><td class="m">copyWithReplaceIdAndUrl</td><td class="d">copyWithReplaceIdAndUrl(2, &quot;anotherUrl&quot;) → 新对象 id 为 2、URL 被替换，其余字段与块范围保留且块为新实例。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-BreakpointStoreOnCacheTest" data-cls="BreakpointStoreOnCacheTest">
+<summary><span class="cls">BreakpointStoreOnCacheTest</span><span class="tag info">16 个测试</span><span style="color:var(--muted);font-size:13px">→ BreakpointStoreOnCache</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.BreakpointStoreOnCache</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/breakpoint/BreakpointStoreOnCache.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/breakpoint/BreakpointStoreOnCacheTest.kt</code></p>
+<p class="purpose">验证纯内存断点存储：断点信息的增删改查、任务 id 分配与回收、URL→响应文件名映射以及文件脏标记。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">createAndInsert</td><td class="d">对 id 为 6 的任务调用 createAndInsert 后，get(6) 能取到 id 为 6 的断点信息。</td></tr>
+<tr><td class="i">2</td><td class="m">onSyncToFilesystemSuccess</td><td class="d">对已存储的 info 调用 onSyncToFilesystemSuccess(info, 0, 1) 后，第 0 块的 currentOffset 增加到 1。</td></tr>
+<tr><td class="i">3</td><td class="m">onSyncToFilesystemSuccess_infoNotEqual</td><td class="d">传入一个不在 store 中的 info 调用 onSyncToFilesystemSuccess 时，抛出消息含 &quot;Info not on store!&quot; 的 IOException。</td></tr>
+<tr><td class="i">4</td><td class="m">update</td><td class="d">用同 id 的新 info 调用 update 会替换原记录（文件名变为 newOne），再用当前记录 update 时保持为同一对象。</td></tr>
+<tr><td class="i">5</td><td class="m">unStoredTasks</td><td class="d">任务先在 findOrCreateId 时被放入未存储任务表，随后 createAndInsert 会把它从该表移除并存入断点信息。</td></tr>
+<tr><td class="i">6</td><td class="m">findAnotherInfoFromCompare</td><td class="d">store 中只有与任务相同的 info1 时，以 info1 自身查找返回 null，以 info2 查找则返回 info1。</td></tr>
+<tr><td class="i">7</td><td class="m">allocateId</td><td class="d">空时分配 1；已占用 [1,3,5,6,7] 时依次分配 2、4、8；remove(6) 后可重新分配 6；COMPLETED 结束 id 1 后又可分配 1，占用列表始终保持有序。</td></tr>
+<tr><td class="i">8</td><td class="m">urlFileNameMap</td><td class="d">构造时预置的 url1→filename1 能查到、url2 查不到；update 只提供父目录的 info 后记录 url2→filename2，再更新同一 info 为 url1 时覆盖为 filename2。</td></tr>
+<tr><td class="i">9</td><td class="m">onTaskEnd_completed</td><td class="d">onTaskEnd 收到 EndCause.COMPLETED 时会调用 remove(id) 删除断点记录。</td></tr>
+<tr><td class="i">10</td><td class="m">onTaskEnd_nonCompleted</td><td class="d">onTaskEnd 收到 CANCELED、ERROR、FILE_BUSY、PRE_ALLOCATE_FAILED、SAME_TASK_BUSY 时都不会删除断点记录。</td></tr>
+<tr><td class="i">11</td><td class="m">remove</td><td class="d">remove(1) 会清掉存储的 info 和已占用 id，并调用 KeyToIdMap.remove(1)。</td></tr>
+<tr><td class="i">12</td><td class="m">findOrCreateId</td><td class="d">KeyToIdMap 中没有该任务时分配新 id 1 并写入映射；已有映射 2 时直接返回 2 且不再写入。</td></tr>
+<tr><td class="i">13</td><td class="m">getAfterCompleted</td><td class="d">内存存储不保留已完成记录，getAfterCompleted(1) 返回 null。</td></tr>
+<tr><td class="i">14</td><td class="m">markFileDirty</td><td class="d">首次标记 id 1 为脏返回 true 并加入列表，重复标记返回 false，再标记 id 2 返回 true。</td></tr>
+<tr><td class="i">15</td><td class="m">markFileClear</td><td class="d">脏列表含 1 时 markFileClear(1) 返回 true 并清空列表，对不存在的 2 返回 false。</td></tr>
+<tr><td class="i">16</td><td class="m">isFileDirty</td><td class="d">脏列表含 1 时 isFileDirty(1) 为 true、isFileDirty(2) 为 false。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-KeyToIdMapTest" data-cls="KeyToIdMapTest">
+<summary><span class="cls">KeyToIdMapTest</span><span class="tag info">3 个测试</span><span style="color:var(--muted);font-size:13px">→ KeyToIdMap</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.KeyToIdMap</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/breakpoint/KeyToIdMap.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/breakpoint/KeyToIdMapTest.kt</code></p>
+<p class="purpose">验证由 URL + 文件路径生成的 key 与任务 id 之间的双向映射。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">get</td><td class="d">映射为空时 get(task) 返回 null；写入 key→1 后 → 返回 1。</td></tr>
+<tr><td class="i">2</td><td class="m">remove</td><td class="d">同时存在 key→1 和 1→key 时 remove(1) → 两个映射都被清空。</td></tr>
+<tr><td class="i">3</td><td class="m">add</td><td class="d">add(task, 1) → keyToId 中加入 key→1，idToKey 中加入 1→key。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadUrlConnectionTest" data-cls="DownloadUrlConnectionTest">
+<summary><span class="cls">DownloadUrlConnectionTest</span><span class="tag info">15 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadUrlConnection</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.connection.DownloadUrlConnection</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/connection/DownloadUrlConnection.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/connection/DownloadUrlConnectionTest.kt</code></p>
+<p class="purpose">验证基于 HttpURLConnection 的默认连接实现：工厂配置（代理/超时）、请求头、执行、重定向处理以及各种读取响应/请求属性的方法。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">construct_noConfiguration_noAssigned</td><td class="d">不带 Configuration 的 Factory 创建连接时，不设置连接超时和读超时。</td></tr>
+<tr><td class="i">2</td><td class="m">construct_validConfiguration_Assigned</td><td class="d">Configuration 指定代理、connectTimeout=123、readTimeout=456 时，用该代理打开连接并设置两个超时。</td></tr>
+<tr><td class="i">3</td><td class="m">addHeader</td><td class="d">addHeader(&quot;name1&quot;,&quot;value1&quot;) 转为 URLConnection.addRequestProperty。</td></tr>
+<tr><td class="i">4</td><td class="m">execute</td><td class="d">execute() 会调用底层 URLConnection.connect()（重定向处理被 stub 掉）。</td></tr>
+<tr><td class="i">5</td><td class="m">handleRedirect</td><td class="d">首次响应 302 带 Location、再次响应 206 时，释放旧连接、重新配置并连接，redirectLocation 记录为 Location 的地址。</td></tr>
+<tr><td class="i">6</td><td class="m">handleRedirect_error</td><td class="d">服务端一直返回 302 时抛出 ProtocolException，消息包含 &quot;Too many redirect requests: &quot; + (MAX_REDIRECT_TIMES+1)；Kotlin 版用 assertThrows 后还会真正校验异常消息。</td></tr>
+<tr><td class="i">7</td><td class="m">getResponseCode</td><td class="d">底层不是 HttpURLConnection 时 getResponseCode() 返回 NO_RESPONSE_CODE。</td></tr>
+<tr><td class="i">8</td><td class="m">getInputStream</td><td class="d">getInputStream() 返回底层 URLConnection 的输入流。</td></tr>
+<tr><td class="i">9</td><td class="m">getResponseHeaderFields</td><td class="d">responseHeaderFields 返回底层连接的 headerFields。</td></tr>
+<tr><td class="i">10</td><td class="m">getResponseHeaderField</td><td class="d">getResponseHeaderField(&quot;key1&quot;) 返回底层 getHeaderField 的值 value1。</td></tr>
+<tr><td class="i">11</td><td class="m">release</td><td class="d">release() 会关闭底层输入流。</td></tr>
+<tr><td class="i">12</td><td class="m">getRequestProperties</td><td class="d">requestProperties 返回底层连接的请求属性表。</td></tr>
+<tr><td class="i">13</td><td class="m">getRequestProperty</td><td class="d">getRequestProperty(&quot;key1&quot;) 返回底层连接对应的请求属性 value1。</td></tr>
+<tr><td class="i">14</td><td class="m">setRequestMethod</td><td class="d">底层为 HttpURLConnection 时设置 HEAD 成功返回 true；底层为普通 URLConnection 时设置 GET 返回 false。</td></tr>
+<tr><td class="i">15</td><td class="m">getRedirectLocation</td><td class="d">连接的 redirectLocation 取自 RedirectHandler 记录的重定向地址。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-CallbackDispatcherTest" data-cls="CallbackDispatcherTest">
+<summary><span class="cls">CallbackDispatcherTest</span><span class="tag info">12 个测试</span><span style="color:var(--muted);font-size:13px">→ CallbackDispatcher</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.dispatcher.CallbackDispatcher</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/dispatcher/CallbackDispatcher.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/dispatcher/CallbackDispatcherTest.kt</code></p>
+<p class="purpose">验证监听回调分发器：UI 线程与非 UI 线程两种分发方式、向 DownloadMonitor 透传事件、批量结束回调以及进度回调的最小间隔控制。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">dispatch_ui</td><td class="d">任务要求在 UI 线程回调时，taskStart、connectTrial*、downloadFrom*、connect*、fetch*、taskEnd 全部经 Handler 转发到任务的 listener，参数原样传递。</td></tr>
+<tr><td class="i">2</td><td class="m">dispatch_nonUi</td><td class="d">任务不要求 UI 线程回调时，各回调直接转发到 listener，同时 taskStart/downloadFromBeginning/downloadFromBreakpoint/taskEnd 会调用 transmit 的对应 inspect 方法。</td></tr>
+<tr><td class="i">3</td><td class="m">monitor_taskStart</td><td class="d">inspectTaskStart(task) 会通知全局 DownloadMonitor.taskStart(task)。</td></tr>
+<tr><td class="i">4</td><td class="m">monitor_trialConnectEnd</td><td class="d">inspectDownloadFromBeginning / inspectDownloadFromBreakpoint 会分别通知 monitor 的 taskDownloadFromBeginning / taskDownloadFromBreakpoint。</td></tr>
+<tr><td class="i">5</td><td class="m">monitor_taskEnd</td><td class="d">inspectTaskEnd(task, cause, e) 会通知 monitor.taskEnd，参数原样传递。</td></tr>
+<tr><td class="i">6</td><td class="m">endTasks</td><td class="d">三个集合均为空时不 post；放入 UI/非 UI 任务后，分别以 COMPLETED、SAME_TASK_BUSY、FILE_BUSY 回调 taskEnd，非 UI 任务直接回调，UI 任务通过一次 Handler.post 回调。</td></tr>
+<tr><td class="i">7</td><td class="m">endTasksWithError</td><td class="d">endTasksWithError 对集合中每个任务以 EndCause.ERROR 和给定异常回调 taskEnd，UI 任务经 Handler.post 回调。</td></tr>
+<tr><td class="i">8</td><td class="m">endTasksWithCanceled</td><td class="d">endTasksWithCanceled 对集合中每个任务以 EndCause.CANCELED 回调 taskEnd，UI 任务经 Handler.post 回调。</td></tr>
+<tr><td class="i">9</td><td class="m">isFetchProcessMoment_noMinInterval</td><td class="d">任务最小进度回调间隔为 0 时 isFetchProcessMoment 始终为 true。</td></tr>
+<tr><td class="i">10</td><td class="m">isFetchProcessMoment_largeThanMinInterval</td><td class="d">最小间隔为 1ms 且距上次回调已超过该间隔时返回 true。</td></tr>
+<tr><td class="i">11</td><td class="m">isFetchProcessMoment_lessThanMinInterval</td><td class="d">最小间隔为 Int.MAX_VALUE 时尚未到间隔，返回 false。</td></tr>
+<tr><td class="i">12</td><td class="m">fetchProgress_setMinInterval</td><td class="d">设置了最小进度回调间隔的任务在分发 fetchProgress 后，会记录非零的上次回调时间戳。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadDispatcherTest" data-cls="DownloadDispatcherTest">
+<summary><span class="cls">DownloadDispatcherTest</span><span class="tag info">36 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadDispatcher</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.dispatcher.DownloadDispatcher</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/dispatcher/DownloadDispatcher.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/dispatcher/DownloadDispatcherTest.kt</code></p>
+<p class="purpose">验证任务调度器对 ready/running-async/running-sync/finishing 四个队列的入队、并发上限、优先级、冲突检测、取消和结束流转逻辑。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">enqueue_conflict_notEnqueue</td><td class="d">同一任务已在等待/运行队列中时再次 enqueue/execute 不会重复入队并回调 SAME_TASK_BUSY；目标文件被其他任务占用时回调 FILE_BUSY；已取消的运行中调用不算冲突，可再次入队。</td></tr>
+<tr><td class="i">2</td><td class="m">enqueue_maxTaskCountControl</td><td class="d">运行中异步任务已达 maxParallelRunningCount 时再 enqueue 的任务进入 readyAsyncCalls 等待，运行队列数量保持上限不变。</td></tr>
+<tr><td class="i">3</td><td class="m">enqueue_countIgnoreCanceled</td><td class="d">运行队列满后取消其中一个（并调用 flyingCanceled），新任务不再排队而是直接进入运行队列，即已取消的调用不计入并发数。</td></tr>
+<tr><td class="i">4</td><td class="m">enqueue_priority</td><td class="d">运行队列满后依次入队优先级 2、1、3 的任务，readyAsyncCalls 按优先级从高到低排序为 3、2、1。</td></tr>
+<tr><td class="i">5</td><td class="m">enqueue_tasks</td><td class="d">批量 enqueue 一组任务且它们都已完成/冲突时，通过 callbackDispatcher.endTasks 一次性批量回调结束。</td></tr>
+<tr><td class="i">6</td><td class="m">enqueue_tasksWithNetworkNotAvailable</td><td class="d">批量 enqueue 时 inspectNetworkAvailable 抛出 UnknownHostException，则不入队、不取线程池，并通过 endTasksWithError 携带该异常把全部任务一并结束。</td></tr>
+<tr><td class="i">7</td><td class="m">execute</td><td class="d">同步 execute 一个任务会创建 DownloadCall 加入 runningSyncCalls，并调用 syncRunCall 执行该调用。</td></tr>
+<tr><td class="i">8</td><td class="m">cancel_readyAsyncCall</td><td class="d">取消仍在等待队列中的任务：不调用 call.cancel()、不写 store，直接从 readyAsyncCalls 移除并回调 taskEnd(CANCELED)。</td></tr>
+<tr><td class="i">9</td><td class="m">cancel_runningAsync</td><td class="d">取消运行中的异步任务会调用对应 DownloadCall.cancel() 并回调 taskEnd(CANCELED)。</td></tr>
+<tr><td class="i">10</td><td class="m">cancel_runningSync</td><td class="d">取消运行中的同步任务会调用对应 DownloadCall.cancel() 并回调 taskEnd(CANCELED)。</td></tr>
+<tr><td class="i">11</td><td class="m">cancel_notSameReferenceButSameId_runningSync</td><td class="d">用另一个 id 相同但引用不同的任务去取消，仍能找到并取消 runningSyncCalls 中的调用，回调使用原任务对象。</td></tr>
+<tr><td class="i">12</td><td class="m">cancel_notSameReferenceButSameId_runningAsync</td><td class="d">用 id 相同但引用不同的任务去取消，仍能找到并取消 runningAsyncCalls 中的调用，回调使用原任务对象。</td></tr>
+<tr><td class="i">13</td><td class="m">cancel_notSameReferenceButSameId_readyAsync</td><td class="d">用 id 相同但引用不同的任务去取消等待队列中的任务，仍以原任务对象回调 taskEnd(CANCELED)。</td></tr>
+<tr><td class="i">14</td><td class="m">cancel_withId</td><td class="d">cancel(1) 会构造一个 id 为 1 的 IdentifiedTask 传给 cancelLocked。</td></tr>
+<tr><td class="i">15</td><td class="m">cancel_bunch</td><td class="d">批量取消分布在等待和运行队列中的 3 个任务：通过 endTasksWithCanceled 一次回调全部 3 个，运行中的调用被 cancel()，等待中的不调用 cancel() 也不写 store。</td></tr>
+<tr><td class="i">16</td><td class="m">cancelAll</td><td class="d">cancelAll 清空 readyAsyncCalls 并用 endTasksWithCanceled 回调全部 12 个任务，等待中的调用不 cancel，运行中的异步/同步调用都被 cancel()。</td></tr>
+<tr><td class="i">17</td><td class="m">finish_removeFailed_exception</td><td class="d">finish 一个不在任何队列中的调用时抛出 AssertionError。</td></tr>
+<tr><td class="i">18</td><td class="m">finish_asyncExecuted</td><td class="d">一个运行中的异步调用 finish 后被移除，等待队列中的调用被提升到运行队列并提交给线程池执行。</td></tr>
+<tr><td class="i">19</td><td class="m">finish_removeCallFromRightList</td><td class="d">finish 时根据调用所在位置只从 finishingCalls、runningAsyncCalls 或 runningSyncCalls 中对应的那个列表移除，不误删其他列表。</td></tr>
+<tr><td class="i">20</td><td class="m">isFileConflictAfterRun</td><td class="d">运行中（未取消）的异步或同步调用与目标任务文件路径相同时返回 true；调用已取消或路径不同则返回 false。</td></tr>
+<tr><td class="i">21</td><td class="m">setMaxParallelRunningCount</td><td class="d">当前 dispatcher 不是 DownloadDispatcher 本类（为子类）时设置并发数抛出 IllegalStateException；换成本类后设置 0 被修正为 1、设置 2 生效。</td></tr>
+<tr><td class="i">22</td><td class="m">inspectCompleted</td><td class="d">任务开启 passIfAlreadyCompleted 且文件已存在时：文件名校验失败返回 false 不回调；校验成功返回 true、回调 taskEnd(COMPLETED) 并调用 validInfoOnCompleted。</td></tr>
+<tr><td class="i">23</td><td class="m">inspectCompleted_collection</td><td class="d">传入收集集合时，已完成的任务被加入该集合并返回 true，但不立即单独回调 taskEnd。</td></tr>
+<tr><td class="i">24</td><td class="m">inspectForConflict_sameTask</td><td class="d">队列中存在 equalsTask 的调用时返回 true，任务被放入 sameTaskList，fileBusyList 为空，且不单独回调。</td></tr>
+<tr><td class="i">25</td><td class="m">inspectForConflict_sameTask_isFinishing</td><td class="d">相同任务的调用正处于 finishing 状态时不算冲突（返回 false），该调用被移入 finishingCalls。</td></tr>
+<tr><td class="i">26</td><td class="m">inspectForConflict_fileBusy</td><td class="d">队列中调用的文件与任务文件相同时返回 true，任务被放入 fileBusyList 而不是 sameTaskList。</td></tr>
+<tr><td class="i">27</td><td class="m">findSameTask_readyAsyncCall</td><td class="d">等待队列中同时有已取消和未取消的相同任务调用时，findSameTask 返回未取消那个调用的任务。</td></tr>
+<tr><td class="i">28</td><td class="m">findSameTask_runningAsyncCall</td><td class="d">运行异步队列中有已取消和未取消的相同任务调用时，findSameTask 跳过已取消的、返回未取消调用的任务。</td></tr>
+<tr><td class="i">29</td><td class="m">findSameTask_runningSyncCall</td><td class="d">运行同步队列中有已取消和未取消的相同任务调用时，findSameTask 返回未取消调用的任务。</td></tr>
+<tr><td class="i">30</td><td class="m">findSameTask_nonMatch</td><td class="d">所有队列为空时 findSameTask 返回 null。</td></tr>
+<tr><td class="i">31</td><td class="m">isRunning_async_true</td><td class="d">任务在 runningAsyncCalls 中且未取消时 isRunning 返回 true。</td></tr>
+<tr><td class="i">32</td><td class="m">isRunning_async_false</td><td class="d">异步调用已取消、运行队列为空、或查询的任务不在运行队列中这三种情况下 isRunning 都返回 false。</td></tr>
+<tr><td class="i">33</td><td class="m">isRunning_sync_true</td><td class="d">任务在 runningSyncCalls 中且未取消时 isRunning 返回 true。</td></tr>
+<tr><td class="i">34</td><td class="m">isRunning_sync_false</td><td class="d">同步调用已取消、运行队列为空、或查询的任务不在队列中时 isRunning 都返回 false。</td></tr>
+<tr><td class="i">35</td><td class="m">isPending_true</td><td class="d">任务在 readyAsyncCalls 中且未取消时 isPending 返回 true。</td></tr>
+<tr><td class="i">36</td><td class="m">isPending_false</td><td class="d">等待队列为空、查询的任务不在等待队列中、或等待中的调用已取消时 isPending 都返回 false。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-BreakpointLocalCheckTest" data-cls="BreakpointLocalCheckTest">
+<summary><span class="cls">BreakpointLocalCheckTest</span><span class="tag info">20 个测试</span><span style="color:var(--muted);font-size:13px">→ BreakpointLocalCheck</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.download.BreakpointLocalCheck</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/download/BreakpointLocalCheck.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/download/BreakpointLocalCheckTest.kt</code></p>
+<p class="purpose">验证本地断点信息能否用于续传的判定逻辑：断点信息是否完整、本地文件是否存在、输出流是否支持续传，以及据此给出的“脏”原因。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">getCauseOrThrow_infoDirty</td><td class="d">infoRight=false、文件存在且输出流支持时，getCauseOrThrow() 返回 INFO_DIRTY。</td></tr>
+<tr><td class="i">2</td><td class="m">getCauseOrThrow_fileNotExist</td><td class="d">信息正确、输出流支持但 fileExist=false 时，返回 FILE_NOT_EXIST。</td></tr>
+<tr><td class="i">3</td><td class="m">getCauseOrThrow_outputStreamNotSupport</td><td class="d">信息正确、文件存在但 outputStreamSupport=false 时，返回 OUTPUT_STREAM_NOT_SUPPORT。</td></tr>
+<tr><td class="i">4</td><td class="m">getCauseOrThrow_notDirty</td><td class="d">三项检查全部通过（并不脏）时调用 getCauseOrThrow() 抛出 IllegalStateException。</td></tr>
+<tr><td class="i">5</td><td class="m">isInfoRightToResume_noBlock</td><td class="d">断点信息的分块数为 0 时，isInfoRightToResume() 返回 false。</td></tr>
+<tr><td class="i">6</td><td class="m">isInfoRightToResume_chunked</td><td class="d">断点信息为 chunked（分块传输编码、无总长度）时，判定不可续传（false）。</td></tr>
+<tr><td class="i">7</td><td class="m">isInfoRightToResume_noFile</td><td class="d">断点信息里的文件为 null 时，判定不可续传。</td></tr>
+<tr><td class="i">8</td><td class="m">isInfoRightToResume_fileNotEqual</td><td class="d">断点信息记录的文件与任务当前的文件不是同一个时，判定不可续传。</td></tr>
+<tr><td class="i">9</td><td class="m wrap">isInfoRightToResume_fileLengthLargerThanTotalLength</td><td class="d">本地文件长度（2）大于断点记录的总长度（1）时，判定不可续传。</td></tr>
+<tr><td class="i">10</td><td class="m">isInfoRightToResume_instanceLengthEqual</td><td class="d">构造时传入的服务端实例长度（2）与断点记录的总长度（1）不一致时，判定不可续传。</td></tr>
+<tr><td class="i">11</td><td class="m">isInfoRightToResume_blockRight</td><td class="d">某个分块的 contentLength 为 0（分块信息不合法）时，判定不可续传。</td></tr>
+<tr><td class="i">12</td><td class="m">isInfoRightToResume</td><td class="d">单分块、非 chunked、文件一致且分块长度大于 0 时，isInfoRightToResume() 返回 true。</td></tr>
+<tr><td class="i">13</td><td class="m">isOutputStreamSupportResume_support</td><td class="d">输出流工厂支持 seek 时可续传；不支持 seek 但只有 1 个分块且不预分配文件长度时也可续传。</td></tr>
+<tr><td class="i">14</td><td class="m">isOutputStreamSupportResume_notSupport</td><td class="d">输出流不支持 seek 且有 2 个分块时不可续传；单分块但需要预分配长度时同样不可续传。</td></tr>
+<tr><td class="i">15</td><td class="m">isFileExistToResume_contentUri</td><td class="d">content:// 类型的 Uri：ContentResolver 查询不到时判定文件不存在，查询到大小为 1 时判定存在。</td></tr>
+<tr><td class="i">16</td><td class="m">isFileExistToResume_fileUri</td><td class="d">file:// 类型的 Uri：task.file 为 null 或文件不存在时返回 false，文件存在时返回 true。</td></tr>
+<tr><td class="i">17</td><td class="m">check_notDirty</td><td class="d">文件存在、信息正确、输出流支持三项均为 true 时，check() 之后 isDirty 为 false。</td></tr>
+<tr><td class="i">18</td><td class="m">check_fileNotExist</td><td class="d">仅文件不存在一项失败时，check() 之后 isDirty 为 true。</td></tr>
+<tr><td class="i">19</td><td class="m">check_infoNotRight</td><td class="d">仅断点信息不正确一项失败时，check() 之后 isDirty 为 true。</td></tr>
+<tr><td class="i">20</td><td class="m">check_outputStreamNotSupport</td><td class="d">仅输出流不支持续传一项失败时，check() 之后 isDirty 为 true。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-BreakpointRemoteCheckTest" data-cls="BreakpointRemoteCheckTest">
+<summary><span class="cls">BreakpointRemoteCheckTest</span><span class="tag info">7 个测试</span><span style="color:var(--muted);font-size:13px">→ BreakpointRemoteCheck</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.download.BreakpointRemoteCheck</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/download/BreakpointRemoteCheck.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/download/BreakpointRemoteCheckTest.kt</code></p>
+<p class="purpose">验证基于试连接（ConnectTrial）结果判断断点能否在服务端续传的远程检查流程。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">check_assembleBasicData</td><td class="d">check() 后 → 用响应文件名调用 validFilenameFromResponse，并把试连接的 chunked 标记和 ETag 写入 info。</td></tr>
+<tr><td class="i">2</td><td class="m">check_fileConflictAfterRun</td><td class="d">下载调度器报告运行后文件冲突 → 抛出 FileBusyAfterRunException。</td></tr>
+<tr><td class="i">3</td><td class="m">check_collectResult</td><td class="d">实例长度 1、支持 Range 且无前置失败原因 → 可续传、cause 为空；策略返回失败原因后再检查 → 不可续传且 cause 为该原因。</td></tr>
+<tr><td class="i">4</td><td class="m">check_serverCanceled</td><td class="d">策略判断 isServerCanceled(0, false) 为 true → 抛出 ServerCanceledException。</td></tr>
+<tr><td class="i">5</td><td class="m">check_trialSpecialPass</td><td class="d">服务端判定为取消但 isTrialSpecialPass 返回 true → check() 不抛异常。</td></tr>
+<tr><td class="i">6</td><td class="m">isTrialSpecialPass</td><td class="d">仅当响应码 416、实例长度 &gt;= 0 且有 ETag 时为 true，长度 -1、无 ETag 或响应码 206 → false。</td></tr>
+<tr><td class="i">7</td><td class="m">getCauseOrThrown</td><td class="d">cause 非空时 getCauseOrThrow 返回该原因，cause 为 null 时 → 抛出 IllegalStateException。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-ConnectTrialTest" data-cls="ConnectTrialTest">
+<summary><span class="cls">ConnectTrialTest</span><span class="tag info">16 个测试</span><span style="color:var(--muted);font-size:13px">→ ConnectTrial</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.download.ConnectTrial</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/download/ConnectTrial.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/download/ConnectTrialTest.kt</code></p>
+<p class="purpose">验证正式下载前的试探连接：请求头组装、从响应解析总长度/是否支持 Range/ETag 是否过期/文件名，以及何时追加 HEAD 请求获取实例长度。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">executeTrial</td><td class="d">executeTrial 会检查 Wi-Fi 与网络可用性，添加 If-Match: etag 和 Range: bytes=0-0 头，执行后把响应的重定向地址写回任务并释放连接。</td></tr>
+<tr><td class="i">2</td><td class="m">executeTrial_userHeader</td><td class="d">任务带自定义请求头（header1 两个值、header2 一个值）时，试探连接会逐个 addHeader 添加这些头。</td></tr>
+<tr><td class="i">3</td><td class="m">executeTrial_needTrialHeadMethod</td><td class="d">isNeedTrialHeadMethodForInstanceLength 返回 true 时，executeTrial 会继续调用 trialHeadMethodForInstanceLength 发 HEAD 请求。</td></tr>
+<tr><td class="i">4</td><td class="m">executeTrial_noNeedTrialHeadMethod</td><td class="d">isNeedTrialHeadMethodForInstanceLength 返回 false 时不会发起 HEAD 请求。</td></tr>
+<tr><td class="i">5</td><td class="m">getInstanceLength</td><td class="d">响应 Content-Range 为 &quot;bytes 21010-47021/47022&quot; 时实例长度为 47022 且非 chunked；没有 Content-Range 时长度为 CHUNKED_CONTENT_LENGTH 且 isChunked 为 true。</td></tr>
+<tr><td class="i">6</td><td class="m">isAcceptRange</td><td class="d">响应码 206 时支持 Range；响应码为 0 时不支持；响应头 Accept-Ranges: bytes 时又判定为支持。</td></tr>
+<tr><td class="i">7</td><td class="m">isEtagOverdue</td><td class="d">响应 ETag 与本地一致时未过期；变为 &quot;newEtag&quot; 时判定过期并记录 responseEtag 为 &quot;newEtag&quot;。</td></tr>
+<tr><td class="i">8</td><td class="m">getResponseFilename</td><td class="d">无 Content-Disposition 时文件名为 null；能解析带引号、多空格、带换行的 filename；文件名含 &quot;../&quot;（如 ../data/data/genome.png 或 a/b/../abc）时抛出防目录穿越的 DownloadSecurityException（两种情况分别断言）。</td></tr>
+<tr><td class="i">9</td><td class="m">getResponseCode</td><td class="d">连接响应码为 1 时，试探结果 responseCode 也为 1。</td></tr>
+<tr><td class="i">10</td><td class="m wrap">isNeedTrialHeadMethodForInstanceLength_oldOneIsValid_false</td><td class="d">已知实例长度为有效值 1 时无需再发 HEAD 请求。</td></tr>
+<tr><td class="i">11</td><td class="m wrap">isNeedTrialHeadMethodForInstanceLength_contentRangeValid_false</td><td class="d">长度未知但响应带有 Content-Range 时无需发 HEAD 请求。</td></tr>
+<tr><td class="i">12</td><td class="m wrap">isNeedTrialHeadMethodForInstanceLength_chunked_false</td><td class="d">长度未知但 Transfer-Encoding 为 chunked 时无需发 HEAD 请求。</td></tr>
+<tr><td class="i">13</td><td class="m wrap">isNeedTrialHeadMethodForInstanceLength_contentLengthNotResponse_false</td><td class="d">长度未知且响应没有 Content-Length 时无需发 HEAD 请求。</td></tr>
+<tr><td class="i">14</td><td class="m">isNeedTrialHeadMethodForInstanceLength_true</td><td class="d">长度未知、无 Content-Range、非 chunked 且有 Content-Length: 1 时需要发 HEAD 请求。</td></tr>
+<tr><td class="i">15</td><td class="m">trialHeadMethodForInstanceLength</td><td class="d">HEAD 试探会把请求方法设为 HEAD，回调 connectTrialStart/connectTrialEnd，并从 Content-Length: 10 得到实例长度 10。</td></tr>
+<tr><td class="i">16</td><td class="m">trialHeadMethodForInstanceLength_userHeader</td><td class="d">HEAD 试探请求同样会带上任务的全部自定义请求头。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadCacheTest" data-cls="DownloadCacheTest">
+<summary><span class="cls">DownloadCacheTest</span><span class="tag info">14 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadCache</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.download.DownloadCache</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/download/DownloadCache.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/download/DownloadCacheTest.kt</code></p>
+<p class="purpose">验证下载过程中的状态缓存：各类中断标记的设置，以及 catchException 按异常类型归类。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">getOutputStream</td><td class="d">构造时传入的 MultiPointOutputStream → 通过 outputStream 原样取回。</td></tr>
+<tr><td class="i">2</td><td class="m">setRedirectLocation</td><td class="d">设置 redirectLocation → 读取得到相同的值。</td></tr>
+<tr><td class="i">3</td><td class="m">setPreconditionFailed</td><td class="d">setPreconditionFailed(e) → realCause 为 e，isInterrupt 由 false 变 true。</td></tr>
+<tr><td class="i">4</td><td class="m">setUserCanceled</td><td class="d">setUserCanceled() → isUserCanceled 与 isInterrupt 都由 false 变 true。</td></tr>
+<tr><td class="i">5</td><td class="m">setFileBusyAfterRun</td><td class="d">setFileBusyAfterRun() → isInterrupt 变为 true。</td></tr>
+<tr><td class="i">6</td><td class="m">setServerCanceled</td><td class="d">setServerCanceled(e) → isInterrupt 变为 true。</td></tr>
+<tr><td class="i">7</td><td class="m">setUnknownError</td><td class="d">setUnknownError(e) → isInterrupt 变为 true。</td></tr>
+<tr><td class="i">8</td><td class="m">setPreAllocateFailed</td><td class="d">setPreAllocateFailed(e) → isInterrupt 变为 true。</td></tr>
+<tr><td class="i">9</td><td class="m">catchException_userCanceled</td><td class="d">已被用户取消时捕获 IOException → 不会记为未知错误。</td></tr>
+<tr><td class="i">10</td><td class="m">catchException_ResumeFailed</td><td class="d">捕获 ResumeFailedException → 调用 setPreconditionFailed。</td></tr>
+<tr><td class="i">11</td><td class="m">catchException_ServerCanceled</td><td class="d">捕获 ServerCanceledException → 调用 setServerCanceled。</td></tr>
+<tr><td class="i">12</td><td class="m">catchException_fileBusy</td><td class="d">捕获 FileBusyAfterRunException.SIGNAL → 调用 setFileBusyAfterRun。</td></tr>
+<tr><td class="i">13</td><td class="m">catchException_preAllocateFailed</td><td class="d">捕获 PreAllocateException → 调用 setPreAllocateFailed。</td></tr>
+<tr><td class="i">14</td><td class="m">catchException_othersException</td><td class="d">捕获其它 IOException → 调用 setUnknownError。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadCallTest" data-cls="DownloadCallTest">
+<summary><span class="cls">DownloadCallTest</span><span class="tag info">21 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadCall</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.download.DownloadCall</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/download/DownloadCall.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/download/DownloadCallTest.kt</code></p>
+<p class="purpose">验证单个下载任务的执行主流程：断点信息创建/复用、远端与本地校验、分块启动、各种结束原因回调以及取消逻辑。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">execute_createIfNon</td><td class="d">store 中没有该任务的断点信息时，execute() 会调用 createAndInsert 新建一条并通过 setInfoToTask 设置到任务上。</td></tr>
+<tr><td class="i">2</td><td class="m">execute_remoteCheck</td><td class="d">execute() 执行时会对断点信息调用 BreakpointRemoteCheck.check() 做远端校验。</td></tr>
+<tr><td class="i">3</td><td class="m">execute_waitForRelease</td><td class="d">execute() 开始前会以任务文件的绝对路径调用 FileLock.waitForRelease，等待其他持有者释放该文件。</td></tr>
+<tr><td class="i">4</td><td class="m">execute_reuseAnotherInfo</td><td class="d">execute() 会调用 DownloadStrategy.inspectAnotherSameInfo(task, info, 0) 尝试复用其他相同 URL 任务的断点信息。</td></tr>
+<tr><td class="i">5</td><td class="m">execute_localCheck</td><td class="d">远端校验不可续传时不做本地校验；可续传时才调用 BreakpointLocalCheck.check()。</td></tr>
+<tr><td class="i">6</td><td class="m">execute_assembleBlockData</td><td class="d">远端不可续传时以远端原因从头分块并丢弃旧进程文件；可续传且本地不脏时回调 downloadFromBreakpoint；本地脏时以本地原因从头分块并再次丢弃文件。</td></tr>
+<tr><td class="i">7</td><td class="m">execute_start</td><td class="d">远端校验和本地校验都处理完后，execute() 会以创建的缓存和断点信息调用 start(cache, info) 开始下载。</td></tr>
+<tr><td class="i">8</td><td class="m">execute_preconditionFailed</td><td class="d">首次运行缓存报告 precondition failed（如 412）时，会移除断点记录、丢弃文件并重新 start 一次，共 start 两次。</td></tr>
+<tr><td class="i">9</td><td class="m">execute_preconditionFailedMaxTimes</td><td class="d">precondition failed 一直存在时最多重试 MAX_COUNT_RETRY_FOR_PRECONDITION_FAILED 次（共 start 该值+1 次），taskStart 只回调一次。</td></tr>
+<tr><td class="i">10</td><td class="m">execute_urlIsEmpty</td><td class="d">任务 URL 为空字符串时不会 start，直接以 EndCause.ERROR 和消息为 &quot;unexpected url: &quot; 的 IOException 回调 taskEnd。</td></tr>
+<tr><td class="i">11</td><td class="m">execute_finish</td><td class="d">已取消时只置 isFinishing 不回调 taskEnd；正常完成时回调 COMPLETED、通知 store、markFileClear 并 completeProcessStream；预分配失败、文件忙、服务端取消、未知错误分别回调 PRE_ALLOCATE_FAILED / FILE_BUSY / ERROR，且每次都清空 redirectLocation。</td></tr>
+<tr><td class="i">12</td><td class="m">finished_callToDispatch</td><td class="d">finished() 会调用 DownloadDispatcher.finish(call) 通知调度器该任务结束。</td></tr>
+<tr><td class="i">13</td><td class="m">compareTo</td><td class="d">本 call 优先级为 3、对比 call 为 6 时 compareTo 返回 3（对方减自己），用于按优先级排序。</td></tr>
+<tr><td class="i">14</td><td class="m">start</td><td class="d">info 有 3 个分块时 start() 会创建 3 条 blockIndex 为 0/1/2 的 DownloadChain 交给 startBlocks，并把 requireStreamBlocks 设为 [0,1,2]。</td></tr>
+<tr><td class="i">15</td><td class="m">startBlocks</td><td class="d">startBlocks 传入 3 条链时会提交 3 次 submitChain，执行前把它们加入运行列表、结束后再全部移除。</td></tr>
+<tr><td class="i">16</td><td class="m">cancel</td><td class="d">第一次 cancel() 返回 true，重复取消返回 false。</td></tr>
+<tr><td class="i">17</td><td class="m">cancel_cache</td><td class="d">存在 DownloadCache 时 cancel() 会标记 setUserCanceled 并调用输出流的 cancelAsync()。</td></tr>
+<tr><td class="i">18</td><td class="m">cancel_finishing</td><td class="d">call 已处于 finishing 状态时 cancel() 返回 false，且不会通知调度器 flyingCanceled。</td></tr>
+<tr><td class="i">19</td><td class="m">cancel_chains</td><td class="d">分块链列表中含有一个 null 元素时 cancel() 仍返回 true，并对非空的链调用 cancel()。</td></tr>
+<tr><td class="i">20</td><td class="m">cancel_current_thread_interrupt</td><td class="d">有执行线程时 cancel() 会中断该线程；当链列表 toArray() 返回 null 时 cancel() 依然正常返回 true。</td></tr>
+<tr><td class="i">21</td><td class="m">assembleBlockAndCallbackFromBeginning</td><td class="d">调用该方法后会通过回调分发器回调 downloadFromBeginning(task, info, failedCause)。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadChainTest" data-cls="DownloadChainTest">
+<summary><span class="cls">DownloadChainTest</span><span class="tag info">16 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadChain</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.download.DownloadChain</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/download/DownloadChain.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/download/DownloadChainTest.kt</code></p>
+<p class="purpose">验证单个分块下载链 DownloadChain：连接的创建与复用、连接/读取拦截器链的组装与推进、进度累计回调、取消与资源释放。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">getConnectionOrCreate</td><td class="d">首次用断点信息中的 url 通过连接工厂创建连接、之后复用同一连接；若缓存中有重定向地址，则改用重定向地址创建连接。</td></tr>
+<tr><td class="i">2</td><td class="m">start_interrupt</td><td class="d">DownloadCache 已标记中断时调用 start()，抛出 InterruptException。</td></tr>
+<tr><td class="i">3</td><td class="m">start</td><td class="d">正常 start() 后，连接拦截器链依次为 Retry/Breakpoint/Header/CallServer 四个，读取拦截器链依次为 Retry/Breakpoint/FetchData 三个。</td></tr>
+<tr><td class="i">4</td><td class="m">processConnect</td><td class="d">processConnect() 调用当前下标的 Connect 拦截器的 interceptConnect，并把 connectIndex 从 0 推进到 1。</td></tr>
+<tr><td class="i">5</td><td class="m">processFetch</td><td class="d">processFetch() 调用当前下标的 Fetch 拦截器的 interceptFetch，并把 fetchIndex 从 0 推进到 1。</td></tr>
+<tr><td class="i">6</td><td class="m">loopFetch</td><td class="d">有 3 个 Fetch 拦截器时连续调用 5 次 loopFetch()，前两个各执行一次，之后停留在最后一个反复执行（共 3 次），fetchIndex 最终为 3。</td></tr>
+<tr><td class="i">7</td><td class="m">run_twiceTime</td><td class="d">同一个 chain 第一次 run() 后会异步释放连接，第二次再 run() 抛出 IllegalAccessError（不允许重复运行）。</td></tr>
+<tr><td class="i">8</td><td class="m">flushNoCallbackIncreaseBytes</td><td class="d">累计 10+6 字节未回调的进度后调用 flush，会以 16 字节派发一次 fetchProgress 回调，并把累计值清零。</td></tr>
+<tr><td class="i">9</td><td class="m">setResponseContentLength</td><td class="d">设置 responseContentLength=10 后读取到 10L。</td></tr>
+<tr><td class="i">10</td><td class="m">cancel</td><td class="d">已 finished 时 cancel() 不中断线程；未结束且线程为 null 时不报错；未结束且有线程时 cancel() 会 interrupt 该线程。</td></tr>
+<tr><td class="i">11</td><td class="m">getInfo</td><td class="d">chain.info 返回创建时传入的 BreakpointInfo。</td></tr>
+<tr><td class="i">12</td><td class="m">connection</td><td class="d">给 chain.connection 赋值后能读回同一个 DownloadConnection。</td></tr>
+<tr><td class="i">13</td><td class="m">getCache</td><td class="d">chain.cache 返回创建时传入的 DownloadCache。</td></tr>
+<tr><td class="i">14</td><td class="m">releaseConnection</td><td class="d">releaseConnection() 调用连接的 release() 并把 connection 置为 null。</td></tr>
+<tr><td class="i">15</td><td class="m">resetConnectForRetry</td><td class="d">resetConnectForRetry() 把 connectIndex 从 2 重置为 1（回到 Retry 之后）并释放当前连接。</td></tr>
+<tr><td class="i">16</td><td class="m">getDownloadStore</td><td class="d">chain.downloadStore 返回创建时传入的 DownloadStore。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadStrategyTest" data-cls="DownloadStrategyTest">
+<summary><span class="cls">DownloadStrategyTest</span><span class="tag info">19 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadStrategy</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.download.DownloadStrategy</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/download/DownloadStrategy.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/download/DownloadStrategyTest.kt</code></p>
+<p class="purpose">验证下载策略：续传响应校验、分块数计算、是否多分块、文件名的确定与校验、完成后的信息补全以及 WiFi/网络可用性检查。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">resumeAvailableResponseCheck_PreconditionFailed</td><td class="d">续传响应码为 412 (Precondition Failed) 时 inspect 抛出 ResumeFailedException，原因为 RESPONSE_PRECONDITION_FAILED。</td></tr>
+<tr><td class="i">2</td><td class="m">resumeAvailableResponseCheck_EtagChangedFromNone</td><td class="d">本地无 etag、响应返回 200 和新 etag 时 inspect 不抛异常。</td></tr>
+<tr><td class="i">3</td><td class="m">resumeAvailableResponseCheck_EtagChanged</td><td class="d">本地 etag 为 old-etag、响应 200 返回 new-etag 时抛出 ResumeFailedException，原因为 RESPONSE_ETAG_CHANGED。</td></tr>
+<tr><td class="i">4</td><td class="m">resumeAvailableResponseCheck_CreatedWithoutFrom0</td><td class="d">响应码 201 而分块当前偏移为 100（不是从 0 开始）时抛出 ResumeFailedException，原因为 RESPONSE_CREATED_RANGE_NOT_FROM_0。</td></tr>
+<tr><td class="i">5</td><td class="m">resumeAvailableResponseCheck_ResetWithoutFrom0</td><td class="d">响应码 205 而分块当前偏移为 100 时抛出 ResumeFailedException，原因为 RESPONSE_RESET_RANGE_NOT_FROM_0。</td></tr>
+<tr><td class="i">6</td><td class="m">resumeAvailableResponseCheck_notPartialAndOk</td><td class="d">响应码 501（既非 206 也非 200）时抛出 ServerCanceledException，消息包含响应码 501 和当前偏移 0。</td></tr>
+<tr><td class="i">7</td><td class="m">resumeAvailableResponseCheck_okNotFrom0</td><td class="d">响应码 200 但分块当前偏移为 100 时抛出 ServerCanceledException，消息包含 200 和偏移 100。</td></tr>
+<tr><td class="i">8</td><td class="m">determineBlockCount</td><td class="d">未指定连接数时按文件大小分块：&lt;1MB 为 1、&lt;5MB 为 2、&lt;50MB 为 3、&lt;100MB 为 4、更大为 5；任务设置了连接数 100 时直接返回 100。</td></tr>
+<tr><td class="i">9</td><td class="m">isUseMultiBlock</td><td class="d">输出流不支持 seek 时无论是否接受 range 都不用多分块；支持 seek 且服务端接受 range 时才返回 true。</td></tr>
+<tr><td class="i">10</td><td class="m">validFilenameResume</td><td class="d">续传时任务已有文件名则不改动；任务文件名为 null 时把 store 中保存的文件名写入任务的 filenameHolder。</td></tr>
+<tr><td class="i">11</td><td class="m">validFilenameFromStore</td><td class="d">store 中没有该 url 的响应文件名时返回 false 且 holder 为空；有文件名时返回 true 并写入 holder。</td></tr>
+<tr><td class="i">12</td><td class="m">validInfoOnCompleted_storeValid</td><td class="d">store.getAfterCompleted 能取到信息时直接把该 BreakpointInfo 设置到任务上。</td></tr>
+<tr><td class="i">13</td><td class="m">validInfoOnCompleted_InfoNotOnStore_UriScheme</td><td class="d">store 无信息且任务是 content:// Uri 时，通过 ContentResolver 查询文件大小（1）构造 info，totalLength 与 totalOffset 都为 1。</td></tr>
+<tr><td class="i">14</td><td class="m">validInfoOnCompleted_InfoNotOnStore_FileScheme</td><td class="d">store 无信息且是文件路径时：文件为 null 则 info 长度与偏移为 0；文件长度为 1 则两者都为 1。</td></tr>
+<tr><td class="i">15</td><td class="m">validFilenameFromResponse</td><td class="d">任务已有文件名时不改动；任务无文件名时用 determineFilename 的结果同时写入任务和 info 的 filenameHolder。</td></tr>
+<tr><td class="i">16</td><td class="m">determineFilename_tmpFilenameValid</td><td class="d">有响应文件名时直接使用；否则从 url 路径取最后一段（去掉查询参数）作为文件名，如 okdownload.3_1.apk、dreamtobe.cn，路径为空时生成非空文件名。</td></tr>
+<tr><td class="i">17</td><td class="m">inspectNetworkOnWifi</td><td class="d">要求 WiFi 但没有 ACCESS_NETWORK_STATE 权限时抛 IOException；有权限但无活动网络时抛 NetworkPolicyException；当前网络为 WiFi 时通过。</td></tr>
+<tr><td class="i">18</td><td class="m">inspectNetworkAvailable_noPermission</td><td class="d">没有网络状态权限时 inspectNetworkAvailable 跳过检查、不抛异常。</td></tr>
+<tr><td class="i">19</td><td class="m">inspectNetworkAvailable_withPermission</td><td class="d">有权限且网络已连接或取不到 ConnectivityManager 时不抛异常；无活动网络或网络未连接时都抛出 UnknownHostException(“network is not available!”)。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-InterruptExceptionTest" data-cls="InterruptExceptionTest">
+<summary><span class="cls">InterruptExceptionTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ InterruptException</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.exception.InterruptException</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/exception/InterruptException.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/exception/InterruptExceptionTest.kt</code></p>
+<p class="purpose">验证用作中断信号的单例异常的消息、禁止打印堆栈，以及线程被中断后状态得以保留。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">printStackTrace</td><td class="d">InterruptException.SIGNAL 的消息为 &quot;Interrupted&quot;，调用 printStackTrace() → 抛出 IllegalAccessError，消息包含 &quot;Stack is ignored for signal&quot;。</td></tr>
+<tr><td class="i">2</td><td class="m">testInterruptedStatus</td><td class="d">NamedRunnable 在 execute 中 sleep 时被另一线程 interrupt → finished() 中断言当前线程的 isInterrupted 仍为 true。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-NetworkPolicyExceptionTest" data-cls="NetworkPolicyExceptionTest">
+<summary><span class="cls">NetworkPolicyExceptionTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ NetworkPolicyException</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.exception.NetworkPolicyException</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/exception/NetworkPolicyException.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/exception/NetworkPolicyExceptionTest.kt</code></p>
+<p class="purpose">验证“仅允许 Wi-Fi 下载”异常的提示消息。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">construct</td><td class="d">无参构造 → message 为 &quot;Only allows downloading this task on the wifi network type!&quot;。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-PreAllocateExceptionTest" data-cls="PreAllocateExceptionTest">
+<summary><span class="cls">PreAllocateExceptionTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ PreAllocateException</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.exception.PreAllocateException</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/exception/PreAllocateException.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/exception/PreAllocateExceptionTest.kt</code></p>
+<p class="purpose">验证磁盘空间不足导致预分配失败的异常携带的消息与字段。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">construct</td><td class="d">需要 2、可用 1 字节 → message 为 &quot;There is Free space less than Require space: 1 &lt; 2&quot;，且 requireSpace/freeSpace 分别为 2 和 1。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-ResumeFailedExceptionTest" data-cls="ResumeFailedExceptionTest">
+<summary><span class="cls">ResumeFailedExceptionTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ ResumeFailedException</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.exception.ResumeFailedException</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/exception/ResumeFailedException.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/exception/ResumeFailedExceptionTest.kt</code></p>
+<p class="purpose">验证续传失败异常的消息与携带的失败原因。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">construct</td><td class="d">以 FILE_NOT_EXIST 构造 → message 为 &quot;Resume failed because of FILE_NOT_EXIST&quot;，resumeFailedCause 为该枚举。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-RetryExceptionTest" data-cls="RetryExceptionTest">
+<summary><span class="cls">RetryExceptionTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ RetryException</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.exception.RetryException</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/exception/RetryException.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/exception/RetryExceptionTest.kt</code></p>
+<p class="purpose">验证触发重试用的 RetryException 保留传入的消息。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">construct</td><td class="d">以 &quot;message&quot; 构造 → message 等于 &quot;message&quot;。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-ServerCanceledExceptionTest" data-cls="ServerCanceledExceptionTest">
+<summary><span class="cls">ServerCanceledExceptionTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ ServerCanceledException</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.exception.ServerCanceledException</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/exception/ServerCanceledException.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/exception/ServerCanceledExceptionTest.kt</code></p>
+<p class="purpose">验证服务端返回无法处理的响应码时异常的消息与响应码字段。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">construct</td><td class="d">响应码 1、偏移 2 → message 为 &quot;Response code can&#x27;t handled on internal 1 with current offset 2&quot;，responseCode 为 1。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadUriOutputStreamTest" data-cls="DownloadUriOutputStreamTest">
+<summary><span class="cls">DownloadUriOutputStreamTest</span><span class="tag info">8 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadUriOutputStream</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.file.DownloadUriOutputStream</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/file/DownloadUriOutputStream.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/file/DownloadUriOutputStreamTest.kt</code></p>
+<p class="purpose">验证基于 ContentResolver/ParcelFileDescriptor 的输出流的创建、写入、刷新同步、定位、截断与工厂方法。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">constructor_nullParcelFileDescriptor</td><td class="d">ContentResolver.openFileDescriptor(uri, &quot;rw&quot;) 返回 null → 构造时抛出 FileNotFoundException。</td></tr>
+<tr><td class="i">2</td><td class="m">constructor</td><td class="d">openFileDescriptor 返回有效 pdf → 输出流持有该 pdf，内部缓冲流非空，FileOutputStream 的 fd 与 pdf 的相同。</td></tr>
+<tr><td class="i">3</td><td class="m">write</td><td class="d">write(bytes, 0, 1) → 原样委托给内部 BufferedOutputStream。</td></tr>
+<tr><td class="i">4</td><td class="m">close</td><td class="d">close() → 同时关闭缓冲流和 FileOutputStream。</td></tr>
+<tr><td class="i">5</td><td class="m">flushAndSync</td><td class="d">flushAndSync() → 先 flush 缓冲流，再对 FileDescriptor 调用 sync()。</td></tr>
+<tr><td class="i">6</td><td class="m">seek</td><td class="d">seek(1) → FileChannel.position(1)。</td></tr>
+<tr><td class="i">7</td><td class="m">setLength</td><td class="d">setLength(1) → 会读取 pdf.fileDescriptor 用于截断文件。</td></tr>
+<tr><td class="i">8</td><td class="m">factory</td><td class="d">Factory.supportSeek() 为 true，以 File 或 Uri 调用 create → 都能得到持有正确 pdf/fd 的输出流。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-FileLockTest" data-cls="FileLockTest">
+<summary><span class="cls">FileLockTest</span><span class="tag info">3 个测试</span><span style="color:var(--muted);font-size:13px">→ FileLock</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.file.FileLock</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/file/FileLock.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/file/FileLockTest.kt</code></p>
+<p class="purpose">验证按文件路径计数的文件锁：加锁计数、解锁时唤醒等待线程、以及等待释放时挂起线程。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">increaseLock</td><td class="d">对 filepath1、filepath2 各加锁两次 → 各自计数依次为 1、2，互不影响。</td></tr>
+<tr><td class="i">2</td><td class="m">decreaseLock</td><td class="d">无计数时解锁不报错；计数 2 时解锁两次 → 先变 1，再移除记录并 unpark 等待线程、清空等待表。</td></tr>
+<tr><td class="i">3</td><td class="m">waitForRelease</td><td class="d">未加锁时 waitForRelease 立即返回不挂起；已加锁时 → 把当前线程登记到等待表并调用 park()，直到不再加锁。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-MultiPointOutputStreamTest" data-cls="MultiPointOutputStreamTest">
+<summary><span class="cls">MultiPointOutputStreamTest</span><span class="tag info">36 个测试</span><span style="color:var(--muted);font-size:13px">→ MultiPointOutputStream</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.file.MultiPointOutputStream</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/file/MultiPointOutputStream.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/file/MultiPointOutputStreamTest.kt</code></p>
+<p class="purpose">验证多分块输出流的写入计数、取消、各分块完成、后台同步线程的停驻/唤醒与刷盘、输出流创建（seek/预分配/剩余空间检查）以及关闭逻辑。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">write</td><td class="d">向分块 2 写入 16 字节会写到该分块的输出流，总未同步长度与分块 2 的未同步长度各加 16、分块 1 不变，并触发 inspectAndPersist。</td></tr>
+<tr><td class="i">2</td><td class="m">write_notRun_withCancelled</td><td class="d">流已取消时 write 直接返回，不获取输出流也不触发 inspectAndPersist。</td></tr>
+<tr><td class="i">3</td><td class="m">cancel_syncNotRun_withSyncFutureIsNull</td><td class="d">syncFuture 为 null（同步任务从未启动）时 cancel 不调用 ensureSync、不加解文件锁，但仍关闭分块 0、1 的流并以 CANCELED 通知 store。</td></tr>
+<tr><td class="i">4</td><td class="m">cancel_syncNotRun_withSyncFutureHasDone</td><td class="d">syncFuture 已完成时 cancel 不调用 ensureSync、不加解文件锁，但仍关闭所有分块流并以 CANCELED 通知 store。</td></tr>
+<tr><td class="i">5</td><td class="m">cancel_notRun_withRequireStreamBlocksNotInitial</td><td class="d">requireStreamBlocks 尚未设置时 cancel 什么也不做：不同步、不加锁、不关流、不通知 store。</td></tr>
+<tr><td class="i">6</td><td class="m">cancel_notRun_withCancelled</td><td class="d">已经取消过时再次 cancel 什么也不做，noMoreStreamList 保持为空。</td></tr>
+<tr><td class="i">7</td><td class="m">cancel</td><td class="d">正常 cancel：所有分块加入 noMoreStreamList，调用 ensureSync(true,-1) 等待同步完成，关闭各分块流，期间对文件加锁再解锁，并以 CANCELED 通知 store。</td></tr>
+<tr><td class="i">8</td><td class="m">ensureSync_syncJobNotRunYet</td><td class="d">syncFuture 为 null 或已完成时 ensureSync 直接返回，不停驻/唤醒线程，parkedRunBlockThreadMap 为空。</td></tr>
+<tr><td class="i">9</td><td class="m">ensureSync_noMoreStream</td><td class="d">所有流已结束（isNoMoreStream=true）时 ensureSync 两次唤醒同步线程并 syncFuture.get() 等待其结束，当前线程不停驻。</td></tr>
+<tr><td class="i">10</td><td class="m">ensureSync_notNoMoreStream</td><td class="d">仍有流未结束时 ensureSync 唤醒一次同步线程后把当前线程记入 parkedRunBlockThreadMap[1] 并停驻。</td></tr>
+<tr><td class="i">11</td><td class="m">ensureSync_loop</td><td class="d">同步线程尚未就绪（isRunSyncThreadValid 先 false 后 true）时 ensureSync 先 parkThread(25ms) 轮询，就绪后再唤醒同步线程。</td></tr>
+<tr><td class="i">12</td><td class="m">done_noMoreStream</td><td class="d">分块 1 完成且全部流已结束时，分块 1 加入 noMoreStreamList，调用 ensureSync(true,1) 并关闭分块 1 的流。</td></tr>
+<tr><td class="i">13</td><td class="m">done_notNoMoreStream</td><td class="d">分块 1 完成但仍有其他流时，分块 1 加入 noMoreStreamList，调用 ensureSync(false,1) 并关闭分块 1 的流。</td></tr>
+<tr><td class="i">14</td><td class="m">done_syncException</td><td class="d">后台同步已记录 syncException 时调用 done 直接抛出该 IOException。</td></tr>
+<tr><td class="i">15</td><td class="m">done_syncNotRun</td><td class="d">同步任务未启动（syncFuture 为 null）时 done 只把分块加入 noMoreStreamList 并关闭流，不调用 ensureSync。</td></tr>
+<tr><td class="i">16</td><td class="m">runSyncDelayException</td><td class="d">runSync 抛出 IOException 时 runSyncDelayException 不向外抛，而是把异常保存到 syncException。</td></tr>
+<tr><td class="i">17</td><td class="m">runSync</td><td class="d">同步循环在流状态改变前按长度/时间间隔调度刷盘，结束时共 flushProcess 3 次，并唤醒所有停驻的分块线程且清空 parkedRunBlockThreadMap。</td></tr>
+<tr><td class="i">18</td><td class="m">isNoNeedFlushForLength</td><td class="d">syncBufferSize 为 0 时，未同步长度 0 需要刷盘（返回 false），长度 -1 时无需刷盘（返回 true）。</td></tr>
+<tr><td class="i">19</td><td class="m">getNextParkMillisecond</td><td class="d">syncBufferIntervalMills 为 0 且距上次同步已过 1ms 时，下一次停驻时长返回 -1（立即刷盘）。</td></tr>
+<tr><td class="i">20</td><td class="m">flushProcess</td><td class="d">刷盘后以分块 1 的已写长度 10 调用 store.onSyncToFilesystemSuccess，总未同步长度与分块未同步长度都清零。</td></tr>
+<tr><td class="i">21</td><td class="m">inspectAndPersist</td><td class="d">已有 syncFuture 时 inspectAndPersist 不重复启动同步任务；syncFuture 为 null 时启动新任务并保存新的 Future。</td></tr>
+<tr><td class="i">22</td><td class="m">inspectAndPersist_syncException</td><td class="d">已有 syncException 时 inspectAndPersist 直接抛出该 IOException。</td></tr>
+<tr><td class="i">23</td><td class="m">inspectComplete_notFull</td><td class="d">分块 currentOffset(10) 与 contentLength(9) 不一致时 inspectComplete 抛出 IOException。</td></tr>
+<tr><td class="i">24</td><td class="m">inspectComplete_syncException</td><td class="d">已有 syncException 时抛出 IOException（测试体实际调用的是 inspectAndPersist 而非 inspectComplete）。</td></tr>
+<tr><td class="i">25</td><td class="m">outputStream</td><td class="d">首次获取分块 0 的输出流会创建并缓存流，按 rangeLeft=10 执行 seek、按 totalLength=20 预分配长度，并调用 store.markFileDirty。</td></tr>
+<tr><td class="i">26</td><td class="m">close_noExist</td><td class="d">关闭一个不存在的分块 2 时不关闭任何已有流，outputStreamMap 仍有 2 个。</td></tr>
+<tr><td class="i">27</td><td class="m">close</td><td class="d">关闭分块 1 只关闭并移除分块 1 的流，分块 0 的流保留。</td></tr>
+<tr><td class="i">28</td><td class="m">inspectStreamState</td><td class="d">随着 noMoreStreamList 依次加入分块 1、0，StreamsState 正确更新 isNoMoreStream、累计结束列表和“本次新结束”列表，重复检查时新结束列表为空。</td></tr>
+<tr><td class="i">29</td><td class="m">setRequireStreamBlocks</td><td class="d">requireStreamBlocks 默认为 null，设置为 [0,1,2] 后可读回同一列表。</td></tr>
+<tr><td class="i">30</td><td class="m">outputStream_contain_returnDirectly</td><td class="d">outputStreamMap 已缓存分块 1 的流时 outputStream(1) 直接返回该流。</td></tr>
+<tr><td class="i">31</td><td class="m">outputStream_rangeLeft0_noSeek</td><td class="d">分块 rangeLeft 为 0 时创建输出流不执行 seek，但仍按 totalLength=20 预分配。</td></tr>
+<tr><td class="i">32</td><td class="m">outputStream_chunked_noPreAllocate</td><td class="d">chunked 响应（长度未知）时创建输出流既不 seek 也不 setLength 预分配。</td></tr>
+<tr><td class="i">33</td><td class="m">outputStream_nonFileScheme</td><td class="d">Uri scheme 为 content 时仍预分配长度，但不检查剩余存储空间（不调用 inspectFreeSpace）。</td></tr>
+<tr><td class="i">34</td><td class="m">inspectFreeSpace_freeSpaceNotEnough</td><td class="d">可用空间 2 字节、需要 3 字节时抛出 PreAllocateException，消息包含 “Free space less than Require space: 2 &lt; 3”。</td></tr>
+<tr><td class="i">35</td><td class="m">inspectFreeSpace</td><td class="d">可用空间 2 字节、需要 2 字节时不抛异常。</td></tr>
+<tr><td class="i">36</td><td class="m">catchBlockConnectException</td><td class="d">分块 2 连接异常时该分块被加入 noMoreStreamList，列表仅含 2。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-ProcessFileStrategyTest" data-cls="ProcessFileStrategyTest">
+<summary><span class="cls">ProcessFileStrategyTest</span><span class="tag info">3 个测试</span><span style="color:var(--muted);font-size:13px">→ ProcessFileStrategy</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.file.ProcessFileStrategy</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/file/ProcessFileStrategy.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/file/ProcessFileStrategyTest.kt</code></p>
+<p class="purpose">验证文件处理策略：丢弃进度时删除文件，以及是否需要预分配文件长度的判断。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">discardProcess</td><td class="d">任务文件真实存在 → discardProcess 后文件被删除。</td></tr>
+<tr><td class="i">2</td><td class="m">discardProcess_deleteFailed</td><td class="d">文件存在但 delete() 返回 false → 抛出 IOException。</td></tr>
+<tr><td class="i">3</td><td class="m">isPreAllocateLength</td><td class="d">任务未指定时取决于输出流工厂是否支持 seek；任务显式指定 false/true 时按指定值，但指定 true 而工厂不支持 seek → 仍为 false。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-BreakpointInterceptorTest" data-cls="BreakpointInterceptorTest">
+<summary><span class="cls">BreakpointInterceptorTest</span><span class="tag info">10 个测试</span><span style="color:var(--muted);font-size:13px">→ BreakpointInterceptor</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.interceptor.BreakpointInterceptor</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/interceptor/BreakpointInterceptor.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/interceptor/BreakpointInterceptorTest.kt</code></p>
+<p class="purpose">验证断点拦截器：连接阶段同步断点信息、单分块时按服务端真实长度修正分块，读取阶段循环读数据并统计长度，以及 Content-Range 等头的解析。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">interceptConnect_process</td><td class="d">interceptConnect 会先用 store.update 保存断点信息，再继续调用 chain.processConnect()。</td></tr>
+<tr><td class="i">2</td><td class="m">interceptFetch_finish</td><td class="d">分块 2 长度为 10，loopFetch 依次返回 1/1/2/1/5/-1 时共循环 6 次、刷新一次未回调字节，返回已读总长度 10。</td></tr>
+<tr><td class="i">3</td><td class="m">interceptFetch_chunked</td><td class="d">响应为 chunked（长度未知）时同样循环读取直到返回 -1，累计返回 10 字节。</td></tr>
+<tr><td class="i">4</td><td class="m">getRangeRightFromContentRange</td><td class="d">从 &quot;bytes 1-111/222&quot; 及其各种空格变体中都能解析出区间右端 111。</td></tr>
+<tr><td class="i">5</td><td class="m">getExactContentLength_contentRange</td><td class="d">响应头 Content-Range 为 &quot;bytes 0-111/222&quot; 时，从 0 开始的准确内容长度为 112。</td></tr>
+<tr><td class="i">6</td><td class="m">getExactContentLength_contentLength</td><td class="d">没有 Content-Range、只有 Content-Length=123 时，准确内容长度为 123。</td></tr>
+<tr><td class="i">7</td><td class="m">interceptConnect_singleBlockCheck</td><td class="d">单分块、断点总长 1 而服务端实际长度为 2 时，重置分块并新增一个 [0, 2) 的分块，同时回调 downloadFromBeginning(CONTENT_LENGTH_CHANGED)。</td></tr>
+<tr><td class="i">8</td><td class="m">interceptConnect_singleBlockCheck_fromBreakpoint</td><td class="d">同样长度不一致但分块是从断点（rangeLeft=1）开始的情况下，抛出 RetryException 要求重新下载。</td></tr>
+<tr><td class="i">9</td><td class="m">interceptConnect_singleBlockCheck_expect</td><td class="d">单分块且服务端长度与断点总长一致（都是 2）时，不重置、不新增分块。</td></tr>
+<tr><td class="i">10</td><td class="m">interceptConnect_notSingleBlockOrChunked</td><td class="d">有多个分块或为 chunked 时，不做单分块长度校正（不重置、不新增分块）。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-FetchDataInterceptorTest" data-cls="FetchDataInterceptorTest">
+<summary><span class="cls">FetchDataInterceptorTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ FetchDataInterceptor</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.interceptor.FetchDataInterceptor</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/interceptor/FetchDataInterceptor.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/interceptor/FetchDataInterceptorTest.kt</code></p>
+<p class="purpose">验证读取数据的拦截器：从输入流读一段数据写入输出流并累计回调字节。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">interceptFetch</td><td class="d">输入流一次读到 10 字节且到了回调时机 → 检查 Wi-Fi 策略、累计 10 回调字节并 flush，同时把 10 字节写入第 0 块的输出流。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-RetryInterceptorTest" data-cls="RetryInterceptorTest">
+<summary><span class="cls">RetryInterceptorTest</span><span class="tag info">5 个测试</span><span style="color:var(--muted);font-size:13px">→ RetryInterceptor</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.interceptor.RetryInterceptor</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/interceptor/RetryInterceptor.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/interceptor/RetryInterceptorTest.kt</code></p>
+<p class="purpose">验证重试拦截器在连接/读取阶段对中断、RetryException、用户取消和 IO 异常的处理。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">interceptConnect_interrupt</td><td class="d">缓存已标记中断 → 抛出 InterruptException，不再发起连接，并通知输出流该块连接异常（迁移后这些校验才真正执行）。</td></tr>
+<tr><td class="i">2</td><td class="m">interceptConnect_retry</td><td class="d">第一次 processConnect 抛 RetryException、第二次成功 → 共连接两次并 resetConnectForRetry，不记录异常、不通知输出流。</td></tr>
+<tr><td class="i">3</td><td class="m">interceptConnect_userCanceled</td><td class="d">连接抛 InterruptException 且用户已取消 → 异常继续抛出，同时交给 cache.catchException 并通知输出流该块连接异常。</td></tr>
+<tr><td class="i">4</td><td class="m">interceptConnect_failedReleaseConnection</td><td class="d">连接抛 IOException → 异常抛出，并交给 cache.catchException、通知输出流块连接异常。</td></tr>
+<tr><td class="i">5</td><td class="m">interceptFetch_failedRelease</td><td class="d">processFetch 抛 IOException → 异常抛出并交给 cache.catchException（读取阶段不通知输出流）。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-CallServerInterceptorTest" data-cls="CallServerInterceptorTest">
+<summary><span class="cls">CallServerInterceptorTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ CallServerInterceptor</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.interceptor.connect.CallServerInterceptor</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/interceptor/connect/CallServerInterceptor.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/interceptor/connect/CallServerInterceptorTest.kt</code></p>
+<p class="purpose">验证真正发起请求前的网络检查。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">interceptConnect</td><td class="d">interceptConnect(chain) → 下载策略的 inspectNetworkOnWifi(task) 与 inspectNetworkAvailable() 都被调用。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-HeaderInterceptorTest" data-cls="HeaderInterceptorTest">
+<summary><span class="cls">HeaderInterceptorTest</span><span class="tag info">3 个测试</span><span style="color:var(--muted);font-size:13px">→ HeaderInterceptor</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.interceptor.connect.HeaderInterceptor</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/interceptor/connect/HeaderInterceptor.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/interceptor/connect/HeaderInterceptorTest.kt</code></p>
+<p class="purpose">验证请求头拦截器：为每个分块添加 Range、User-Agent、If-Match 及用户自定义头，并在连接后解析响应长度。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">interceptConnect_range</td><td class="d">3 个分块（各 10 字节）依次连接时分别添加 Range: bytes=0-9 / 10-19 / 20-29，以及默认 User-Agent &quot;OkDownload/版本号&quot;。</td></tr>
+<tr><td class="i">2</td><td class="m">interceptConnect</td><td class="d">带自定义头和 etag 时共添加 6 个头（自定义多值头、Range、If-Match、User-Agent），调用续传响应检查，并依次把响应长度解析为 -1（chunked）、10（Content-Length）和 4（Content-Range bytes 2-5）。</td></tr>
+<tr><td class="i">3</td><td class="m">interceptConnect_userProvideUserAgent</td><td class="d">用户自己提供了 User-Agent 头时只添加用户的值，不再追加默认 User-Agent（共 4 个头）。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListener1Test" data-cls="DownloadListener1Test">
+<summary><span class="cls">DownloadListener1Test</span><span class="tag info">8 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadListener1</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.listener.DownloadListener1</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/listener/DownloadListener1.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/listener/DownloadListener1Test.kt</code></p>
+<p class="purpose">验证 DownloadListener1 把底层回调正确转发给 Listener1Assist，并代理“总是恢复模型”开关。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">taskStart</td><td class="d">调用 taskStart(task) → assist.taskStart(task) 被调用。</td></tr>
+<tr><td class="i">2</td><td class="m">downloadFromBeginning</td><td class="d">调用 downloadFromBeginning(task, info, cause) → 原样转发给 assist.downloadFromBeginning。</td></tr>
+<tr><td class="i">3</td><td class="m">downloadFromBreakpoint</td><td class="d">调用 downloadFromBreakpoint(task, info) → 原样转发给 assist.downloadFromBreakpoint。</td></tr>
+<tr><td class="i">4</td><td class="m">connectEnd</td><td class="d">调用 connectEnd(task, 1, 200, headers) → 仅以 task 调用 assist.connectEnd。</td></tr>
+<tr><td class="i">5</td><td class="m">fetchProgress</td><td class="d">调用 fetchProgress(task, 1, 2) → 以增量 2 调用 assist.fetchProgress(task, 2)。</td></tr>
+<tr><td class="i">6</td><td class="m">isAlwaysRecoverAssistModel</td><td class="d">assist 返回 true/false 时 → listener 的 isAlwaysRecoverAssistModel 也分别为 true/false。</td></tr>
+<tr><td class="i">7</td><td class="m">setAlwaysRecoverAssistModel</td><td class="d">设置 listener 的 isAlwaysRecoverAssistModel 为 true/false → 同步设置到 assist 上。</td></tr>
+<tr><td class="i">8</td><td class="m">setAlwaysRecoverAssistModelIfNotSet</td><td class="d">调用 setAlwaysRecoverAssistModelIfNotSet(true/false) → 原样转发给 assist。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListener2Test" data-cls="DownloadListener2Test">
+<summary><span class="cls">DownloadListener2Test</span><span class="tag info">9 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadListener2</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.listener.DownloadListener2</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/listener/DownloadListener2.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/listener/DownloadListener2Test.kt</code></p>
+<p class="purpose">验证 DownloadListener2 中提供了空实现的回调方法可以直接调用且不抛异常。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">connectTrialStart</td><td class="d">调用 connectTrialStart → 空实现，不抛异常。</td></tr>
+<tr><td class="i">2</td><td class="m">connectTrialEnd</td><td class="d">以响应码 200 调用 connectTrialEnd → 空实现，不抛异常。</td></tr>
+<tr><td class="i">3</td><td class="m">downloadFromBeginning</td><td class="d">调用 downloadFromBeginning → 空实现，不抛异常。</td></tr>
+<tr><td class="i">4</td><td class="m">downloadFromBreakpoint</td><td class="d">调用 downloadFromBreakpoint → 空实现，不抛异常。</td></tr>
+<tr><td class="i">5</td><td class="m">connectStart</td><td class="d">调用 connectStart → 空实现，不抛异常。</td></tr>
+<tr><td class="i">6</td><td class="m">connectEnd</td><td class="d">调用 connectEnd → 空实现，不抛异常。</td></tr>
+<tr><td class="i">7</td><td class="m">fetchStart</td><td class="d">调用 fetchStart → 空实现，不抛异常。</td></tr>
+<tr><td class="i">8</td><td class="m">fetchProgress</td><td class="d">调用 fetchProgress → 空实现，不抛异常。</td></tr>
+<tr><td class="i">9</td><td class="m">fetchEnd</td><td class="d">调用 fetchEnd → 空实现，不抛异常。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListener3Test" data-cls="DownloadListener3Test">
+<summary><span class="cls">DownloadListener3Test</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadListener3</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.listener.DownloadListener3</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/listener/DownloadListener3.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/listener/DownloadListener3Test.kt</code></p>
+<p class="purpose">验证 DownloadListener3 把 taskStart/taskEnd 按结束原因分发到 started/completed/canceled/error/warn。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">end</td><td class="d">taskStart → started；taskEnd 依次传 COMPLETED → completed、CANCELED → canceled、ERROR 与 PRE_ALLOCATE_FAILED → error、FILE_BUSY 与 SAME_TASK_BUSY → warn。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListener4Test" data-cls="DownloadListener4Test">
+<summary><span class="cls">DownloadListener4Test</span><span class="tag info">10 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadListener4</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.listener.DownloadListener4</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/listener/DownloadListener4.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/listener/DownloadListener4Test.kt</code></p>
+<p class="purpose">验证 DownloadListener4 把分块级别的回调转发给 Listener4Assist，并代理扩展回调与“总是恢复模型”开关。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">setAssistExtend</td><td class="d">调用 setAssistExtend(extend) → assist.assistExtend 被设为该对象。</td></tr>
+<tr><td class="i">2</td><td class="m">empty</td><td class="d">connectTrialStart、connectTrialEnd、fetchStart 为空实现 → 调用不抛异常。</td></tr>
+<tr><td class="i">3</td><td class="m">downloadFromBeginning</td><td class="d">调用 downloadFromBeginning → assist.infoReady(task, info, fromBreakpoint = false)。</td></tr>
+<tr><td class="i">4</td><td class="m">downloadFromBreakpoint</td><td class="d">调用 downloadFromBreakpoint → assist.infoReady(task, info, fromBreakpoint = true)。</td></tr>
+<tr><td class="i">5</td><td class="m">fetchProgress</td><td class="d">调用 fetchProgress(task, 1, 2) → assist.fetchProgress(task, 1, 2)。</td></tr>
+<tr><td class="i">6</td><td class="m">fetchEnd</td><td class="d">调用 fetchEnd(task, 1, 2) → assist.fetchEnd(task, 1)。</td></tr>
+<tr><td class="i">7</td><td class="m">taskEnd</td><td class="d">调用 taskEnd(task, cause, e) → 原样转发给 assist.taskEnd。</td></tr>
+<tr><td class="i">8</td><td class="m">isAlwaysRecoverAssistModel</td><td class="d">assist 返回 true/false 时 → listener 的 isAlwaysRecoverAssistModel 同样为 true/false。</td></tr>
+<tr><td class="i">9</td><td class="m">setAlwaysRecoverAssistModel</td><td class="d">设置 listener 的 isAlwaysRecoverAssistModel → 同步设置到 assist。</td></tr>
+<tr><td class="i">10</td><td class="m">setAlwaysRecoverAssistModelIfNotSet</td><td class="d">调用 setAlwaysRecoverAssistModelIfNotSet(true/false) → 原样转发给 assist。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListenerBunchTest" data-cls="DownloadListenerBunchTest">
+<summary><span class="cls">DownloadListenerBunchTest</span><span class="tag info">14 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadListenerBunch</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.listener.DownloadListenerBunch</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/listener/DownloadListenerBunch.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/listener/DownloadListenerBunchTest.kt</code></p>
+<p class="purpose">验证把多个监听器组合成一个的 DownloadListenerBunch 会把每个回调广播给所有成员，并支持查找成员。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">build</td><td class="d">Builder 依次 append listener1、listener2 → listenerList 按顺序恰好包含这两个。</td></tr>
+<tr><td class="i">2</td><td class="m">taskStart</td><td class="d">调用 taskStart → 两个监听器都收到 taskStart(task)。</td></tr>
+<tr><td class="i">3</td><td class="m">connectTrialStart</td><td class="d">调用 connectTrialStart → 两个监听器都收到相同参数。</td></tr>
+<tr><td class="i">4</td><td class="m">connectTrialEnd</td><td class="d">以响应码 200 调用 connectTrialEnd → 两个监听器都收到相同参数。</td></tr>
+<tr><td class="i">5</td><td class="m">downloadFromBeginning</td><td class="d">调用 downloadFromBeginning → 两个监听器都收到 task、info、cause。</td></tr>
+<tr><td class="i">6</td><td class="m">downloadFromBreakpoint</td><td class="d">调用 downloadFromBreakpoint → 两个监听器都收到 task、info。</td></tr>
+<tr><td class="i">7</td><td class="m">connectStart</td><td class="d">调用 connectStart(task, 1, headers) → 两个监听器都收到相同参数。</td></tr>
+<tr><td class="i">8</td><td class="m">connectEnd</td><td class="d">调用 connectEnd(task, 1, 1, headers) → 两个监听器都收到相同参数。</td></tr>
+<tr><td class="i">9</td><td class="m">fetchStart</td><td class="d">调用 fetchStart(task, 1, 1) → 两个监听器都收到相同参数。</td></tr>
+<tr><td class="i">10</td><td class="m">fetchProgress</td><td class="d">调用 fetchProgress(task, 1, 1) → 两个监听器都收到相同参数。</td></tr>
+<tr><td class="i">11</td><td class="m">fetchEnd</td><td class="d">调用 fetchEnd(task, 1, 1) → 两个监听器都收到相同参数。</td></tr>
+<tr><td class="i">12</td><td class="m">taskEnd</td><td class="d">调用 taskEnd(task, cause, realCause) → 两个监听器都收到相同参数。</td></tr>
+<tr><td class="i">13</td><td class="m">contain</td><td class="d">已加入的 listener1、listener2 → contain 返回 true，不相关的新监听器 → false。</td></tr>
+<tr><td class="i">14</td><td class="m">indexOf</td><td class="d">listener1 下标为 0、listener2 为 1，不在其中的监听器 → -1。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-Listener1AssistTest" data-cls="Listener1AssistTest">
+<summary><span class="cls">Listener1AssistTest</span><span class="tag info">9 个测试</span><span style="color:var(--muted);font-size:13px">→ Listener1Assist</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.listener.assist.Listener1Assist</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/listener/assist/Listener1Assist.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/listener/assist/Listener1AssistTest.kt</code></p>
+<p class="purpose">验证 Listener1Assist 把细粒度回调聚合成任务级的开始/重试/连接/进度/结束回调，并维护 Listener1Model 状态。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">taskStart</td><td class="d">taskStart 时通过 handler 创建模型并回调 callback.taskStart(task, model)。</td></tr>
+<tr><td class="i">2</td><td class="m">taskEnd</td><td class="d">taskEnd 时通过 handler.removeOrCreate 取出模型并回调 callback.taskEnd(task, COMPLETED, null, model)。</td></tr>
+<tr><td class="i">3</td><td class="m">downloadFromBeginning</td><td class="d">无模型时不处理；有模型时调用 onInfoValid，并置 isStarted=true、isFromResumed=false、isFirstConnect=true；模型已开始过再次从头下载时回调 retry(task, cause)。</td></tr>
+<tr><td class="i">4</td><td class="m">downloadFromBreakpoint</td><td class="d">无模型时不处理；有模型时调用 onInfoValid，并置 isStarted=true、isFromResumed=true、isFirstConnect=true。</td></tr>
+<tr><td class="i">5</td><td class="m">connectEnd</td><td class="d">无模型时不回调；有模型时回调 connected(task, 分块数 1, 当前偏移 2, 总长 3)；从断点恢复的首次连接后 isFirstConnect 被置为 false。</td></tr>
+<tr><td class="i">6</td><td class="m">fetchProgress</td><td class="d">无模型时不回调；有模型时当前偏移 2 加上增量 1，回调 progress(task, 3, 3)。</td></tr>
+<tr><td class="i">7</td><td class="m">isAlwaysRecoverAssistModel</td><td class="d">isAlwaysRecoverAssistModel 直接反映 handler 的同名属性。</td></tr>
+<tr><td class="i">8</td><td class="m">setAlwaysRecoverAssistModel</td><td class="d">设置 isAlwaysRecoverAssistModel 为 true/false 会同步写到 handler。</td></tr>
+<tr><td class="i">9</td><td class="m">setAlwaysRecoverAssistModelIfNotSet</td><td class="d">setAlwaysRecoverAssistModelIfNotSet(true/false) 原样转发给 handler。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-Listener4AssistTest" data-cls="Listener4AssistTest">
+<summary><span class="cls">Listener4AssistTest</span><span class="tag info">17 个测试</span><span style="color:var(--muted);font-size:13px">→ Listener4Assist</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.listener.assist.Listener4Assist</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/listener/assist/Listener4Assist.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/listener/assist/Listener4AssistTest.kt</code></p>
+<p class="purpose">验证 Listener4Assist 把原始回调整理为按分块的进度模型（Listener4Model）并回调，以及 AssistExtend 可拦截（自行处理）各个事件。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">setCallback</td><td class="d">设置 callback 后读回同一个对象。</td></tr>
+<tr><td class="i">2</td><td class="m">setAssistExtend</td><td class="d">设置 assistExtend 后读回同一个对象。</td></tr>
+<tr><td class="i">3</td><td class="m">infoReady_dispatch</td><td class="d">AssistExtend.dispatchInfoReady 返回 true（已自行处理）时，不再调用 callback.infoReady，但仍通过 handler 创建模型。</td></tr>
+<tr><td class="i">4</td><td class="m">infoReady_noDispatch</td><td class="d">AssistExtend 不处理时，用 handler 创建的模型回调 callback.infoReady(task, info, true, model)。</td></tr>
+<tr><td class="i">5</td><td class="m">fetchProgress_noModel</td><td class="d">handler 找不到/恢复不了模型时，fetchProgress 既不回调 progress，也不交给 AssistExtend。</td></tr>
+<tr><td class="i">6</td><td class="m">fetchProgress_dispatch</td><td class="d">AssistExtend.dispatchFetchProgress 返回 true 时，不再回调 progress / progressBlock。</td></tr>
+<tr><td class="i">7</td><td class="m">fetchProgress</td><td class="d">分块 0 增加 3 字节后总进度为 3、各分块偏移为 3/0/0 并回调 progressBlock 和 progress；再给分块 1 增加 2 字节后总进度为 5。</td></tr>
+<tr><td class="i">8</td><td class="m">fetchEnd_dispatch</td><td class="d">AssistExtend.dispatchBlockEnd 返回 true 时，不回调 callback.blockEnd。</td></tr>
+<tr><td class="i">9</td><td class="m">fetchEnd</td><td class="d">分块 1 结束时回调 callback.blockEnd(task, 1, 对应的 BlockInfo)。</td></tr>
+<tr><td class="i">10</td><td class="m">taskEnd_dispatch</td><td class="d">AssistExtend.dispatchTaskEnd 返回 true 时，不回调 callback.taskEnd。</td></tr>
+<tr><td class="i">11</td><td class="m">taskEnd_noModel</td><td class="d">AssistExtend 不处理时，taskEnd 以 handler.removeOrCreate 得到的模型回调 callback.taskEnd(COMPLETED)。</td></tr>
+<tr><td class="i">12</td><td class="m">isAlwaysRecoverAssistModel</td><td class="d">isAlwaysRecoverAssistModel 直接反映 handler 的同名属性（true/false）。</td></tr>
+<tr><td class="i">13</td><td class="m">setAlwaysRecoverAssistModel</td><td class="d">设置 isAlwaysRecoverAssistModel 为 true/false 会同步写到 handler。</td></tr>
+<tr><td class="i">14</td><td class="m">setAlwaysRecoverAssistModelIfNotSet</td><td class="d">setAlwaysRecoverAssistModelIfNotSet(true/false) 会原样转发给 handler。</td></tr>
+<tr><td class="i">15</td><td class="m">getBlockCurrentOffsetMap</td><td class="d">给模型设置 blockCurrentOffsetMap 后能读回同一个对象。</td></tr>
+<tr><td class="i">16</td><td class="m">getBlockCurrentOffset</td><td class="d">在偏移表中放入分块 1 → 2L 后，getBlockCurrentOffset(1) 返回 2。</td></tr>
+<tr><td class="i">17</td><td class="m">cloneBlockCurrentOffsetMap</td><td class="d">cloneBlockCurrentOffsetMap() 返回偏移表 SparseArray.clone() 的结果。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-Listener4SpeedAssistExtendTest" data-cls="Listener4SpeedAssistExtendTest">
+<summary><span class="cls">Listener4SpeedAssistExtendTest</span><span class="tag info">4 个测试</span><span style="color:var(--muted);font-size:13px">→ Listener4SpeedAssistExtend</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.listener.assist.Listener4SpeedAssistExtend</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/listener/assist/Listener4SpeedAssistExtend.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/listener/assist/Listener4SpeedAssistExtendTest.kt</code></p>
+<p class="purpose">验证带测速的 Listener4 扩展在进度、分块结束、任务结束时更新各块/整体速度并回调带速度的结果。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">dispatchFetchProgress</td><td class="d">第 0 块收到 1 字节 → 只有第 0 块和整体的 SpeedCalculator 记录 1 字节，并回调 progressBlock(task, 0, 当前偏移, 该块速度)，返回 true。</td></tr>
+<tr><td class="i">2</td><td class="m">dispatchBlockEnd</td><td class="d">第 0 块结束 → 该块的 SpeedCalculator.endTask() 被调用，并回调 blockEnd(task, 0, blockInfo, 块速度)，返回 true。</td></tr>
+<tr><td class="i">3</td><td class="m">dispatchTaskEnd</td><td class="d">任务以 COMPLETED 结束 → 整体速度 endTask()，并回调 taskEnd(task, COMPLETED, null, taskSpeed)，返回 true。</td></tr>
+<tr><td class="i">4</td><td class="m">dispatchTaskEnd_withUnValidModel</td><td class="d">模型从未初始化（blockSpeeds、taskSpeed 为 null）时以 CANCELED 结束 → 仍回调 taskEnd 且传入一个非空的速度对象，返回 true。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-ListenerModelHandlerTest" data-cls="ListenerModelHandlerTest">
+<summary><span class="cls">ListenerModelHandlerTest</span><span class="tag info">7 个测试</span><span style="color:var(--muted);font-size:13px">→ ListenerModelHandler</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.listener.assist.ListenerModelHandler</code><br>源码：<code>okdownload/src/main/java/com/liulishuo/okdownload/core/listener/assist/ListenerModelHandler.kt</code><br>测试文件：<code>okdownload/src/test/java/com/liulishuo/okdownload/core/listener/assist/ListenerModelHandlerTest.kt</code></p>
+<p class="purpose">验证监听辅助模型的创建、缓存（单任务槽 + 多任务表）、按需恢复和移除逻辑。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">isAlwaysRecover</td><td class="d">默认 isAlwaysRecoverAssistModel 为 false，可显式改为 true/false，显式设置过后 setAlwaysRecoverAssistModelIfNotSet(true) 不再生效。</td></tr>
+<tr><td class="i">2</td><td class="m">addAndGetModel_provideInfo</td><td class="d">带 info 第一次添加 → 通过 creator 创建模型、放入 singleTaskModel 并调用 onInfoValid(info)，第二次添加则放入 modelList。</td></tr>
+<tr><td class="i">3</td><td class="m">addAndGetModel_noInfo</td><td class="d">info 为 null 时添加 → 创建模型放入 singleTaskModel，但不调用 onInfoValid。</td></tr>
+<tr><td class="i">4</td><td class="m">getOrRecoverModel_notAlwaysRecoverAssistModel</td><td class="d">不开启总是恢复时，模型存在于单槽或列表中 → 直接返回；都不存在 → 返回 null 且不会新建。</td></tr>
+<tr><td class="i">5</td><td class="m">getOrRecoverModel_alwaysRecoverAssistModel</td><td class="d">开启总是恢复时，已有模型直接返回；都不存在 → 调用 addAndGetModel 新建并返回。</td></tr>
+<tr><td class="i">6</td><td class="m">removeOrCreate_withInfo</td><td class="d">单槽或列表中存在模型 → 移除并返回且不新建；都不存在 → 通过 creator 新建并调用 onInfoValid(info)。</td></tr>
+<tr><td class="i">7</td><td class="m">removeOrCreate_noInfo</td><td class="d">列表为空且 info 为 null → 新建模型返回，但不调用 onInfoValid。</td></tr>
+</table>
+</div>
+</details>
+
+<h2 id="m-okdownload-breakpoint-sqlite">4. okdownload-breakpoint-sqlite <span style="color:var(--muted);font-weight:400;font-size:16px">断点持久化（Room） · 7 个类 / 60 个测试</span></h2>
+<p>Room 断点库的增删改查、旧 SQLite 库迁移、BreakpointStoreOnSQLite 与 Remit 延迟落库机制。</p>
+<details class="tc" id="c-BreakpointSQLiteHelperTest" data-cls="BreakpointSQLiteHelperTest">
+<summary><span class="cls">BreakpointSQLiteHelperTest</span><span class="tag info">11 个测试</span><span style="color:var(--muted);font-size:13px">→ BreakpointSQLiteHelper</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.BreakpointSQLiteHelper</code><br>源码：<code>okdownload-breakpoint-sqlite/src/main/kotlin/com/liulishuo/okdownload/core/breakpoint/BreakpointSQLiteHelper.kt</code><br>测试文件：<code>okdownload-breakpoint-sqlite/src/test/kotlin/com/liulishuo/okdownload/core/breakpoint/BreakpointSQLiteHelperTest.kt</code></p>
+<p class="purpose">基于 Room 内存数据库（BreakpointDatabase.createInMemory）验证断点信息、分块、响应文件名、脏文件标记的增删改查及事务回滚。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">loadToCacheAndInsert</td><td class="d">插入两条断点信息（一条只给父目录、一条带文件名/etag/chunked/两个分块）后 loadToCache，期望字段与分块的 startOffset、currentOffset 全部原样读回。</td></tr>
+<tr><td class="i">2</td><td class="m">insert_keepsOffsetsLargerThanInt</td><td class="d">插入起始偏移、长度均为 5 GiB 的分块，期望读回的 startOffset/contentLength/currentOffset 不被截断为 int。</td></tr>
+<tr><td class="i">3</td><td class="m">insert_duplicateId_throwsIOException</td><td class="d">重复插入同一 id 的断点信息，期望抛 SQLiteException，且失败的事务不会删掉库中已有的分块。</td></tr>
+<tr><td class="i">4</td><td class="m">markFileDirty_markFileClear</td><td class="d">对 id 1、2 标记脏文件（2 重复标记）后读回 {1,2}，再清除 1，期望只剩 2。</td></tr>
+<tr><td class="i">5</td><td class="m">loadResponseFilenameToMap_updateFilename</td><td class="d">为 url1、url2 写入响应文件名并覆盖 url2 的值，期望 map 中只有 2 条且 url2 为最新文件名。</td></tr>
+<tr><td class="i">6</td><td class="m">updateBlockIncrease</td><td class="d">把第二条信息的 1 号分块 currentOffset 从 10 更新为 15，期望重新加载后为 15。</td></tr>
+<tr><td class="i">7</td><td class="m">updateInfo</td><td class="d">修改已存信息的 etag 并新增一个分块后 updateInfo，期望读回新 etag 且分块数变为 2。</td></tr>
+<tr><td class="i">8</td><td class="m">updateInfo_notExist_ignored</td><td class="d">对库中不存在的 id 调用 updateInfo，期望被忽略、不会新建记录。</td></tr>
+<tr><td class="i">9</td><td class="m">removeInfo</td><td class="d">删除第二条断点信息，期望库中只剩第一条。</td></tr>
+<tr><td class="i">10</td><td class="m">removeBlock</td><td class="d">删除第二条信息的所有分块，期望该信息仍在但分块数为 0。</td></tr>
+<tr><td class="i">11</td><td class="m">runInTransaction_rollbackOnFailure</td><td class="d">在 runInTransaction 中删除一条信息后抛 IOException，期望异常原样抛出且删除被回滚、信息仍存在。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-BreakpointStoreOnSqliteTest" data-cls="BreakpointStoreOnSqliteTest">
+<summary><span class="cls">BreakpointStoreOnSqliteTest</span><span class="tag info">8 个测试</span><span style="color:var(--muted);font-size:13px">→ BreakpointStoreOnSQLite</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.BreakpointStoreOnSQLite</code><br>源码：<code>okdownload-breakpoint-sqlite/src/main/kotlin/com/liulishuo/okdownload/core/breakpoint/BreakpointStoreOnSQLite.kt</code><br>测试文件：<code>okdownload-breakpoint-sqlite/src/test/kotlin/com/liulishuo/okdownload/core/breakpoint/BreakpointStoreOnSqliteTest.kt</code></p>
+<p class="purpose">验证 SQLite 断点存储在更新内存缓存（BreakpointStoreOnCache）的同时把各类变更写入数据库。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">get_createAndInsert_onSyncToFilesystemSuccess_update</td><td class="d">为两个任务分配 id（不相同），createAndInsert 后写入数据库，分块同步成功时以累计偏移 15 调用 updateBlockIncrease，update 时同时更新缓存和数据库。</td></tr>
+<tr><td class="i">2</td><td class="m">update_updateFilename</td><td class="d">update 一条信息：仅当任务只提供父目录（isTaskOnlyProvidedParentPath=true）时才把 url→filename 写入数据库。</td></tr>
+<tr><td class="i">3</td><td class="m">completeDownload</td><td class="d">任务以 COMPLETED 结束时，期望通知缓存 onTaskEnd 并从数据库删除该断点信息。</td></tr>
+<tr><td class="i">4</td><td class="m">discard</td><td class="d">remove(id) 时期望缓存和数据库中的该条记录都被删除。</td></tr>
+<tr><td class="i">5</td><td class="m">getAfterCompleted</td><td class="d">getAfterCompleted 期望始终返回 null（完成后不保留信息）。</td></tr>
+<tr><td class="i">6</td><td class="m">markFileDirty</td><td class="d">缓存 markFileDirty 返回 false 时不写库并返回 false，返回 true 时写库并返回 true。</td></tr>
+<tr><td class="i">7</td><td class="m">markFileClear</td><td class="d">缓存 markFileClear 返回 false 时不写库并返回 false，返回 true 时写库并返回 true。</td></tr>
+<tr><td class="i">8</td><td class="m">isFileDirty</td><td class="d">isFileDirty 直接返回内存缓存的判断结果（true/false 各验证一次）。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-LegacyMigrationTest" data-cls="LegacyMigrationTest">
+<summary><span class="cls">LegacyMigrationTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ com.liulishuo.okdownload.core.breakpoint.BreakpointSQLiteHelper / BreakpointDatabase</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.BreakpointSQLiteHelper / BreakpointDatabase</code><br>源码：<code>okdownload-breakpoint-sqlite/src/main/kotlin/com/liulishuo/okdownload/core/breakpoint/BreakpointDatabase.kt</code><br>测试文件：<code>okdownload-breakpoint-sqlite/src/test/kotlin/com/liulishuo/okdownload/core/breakpoint/LegacyMigrationTest.kt</code></p>
+<p class="purpose">用原生 SQLiteDatabase 手工建出旧版（Room 之前 SQLiteOpenHelper 写的）数据库文件，再用 Room 打开，验证旧数据能被迁移读出。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">migrateFromVersion3</td><td class="d">旧库为版本 3，含 breakpoint、block（另有一个指向不存在 id 99 的孤立分块）、okdownloadResponseFilename、taskFileDirty 四张表，期望迁移后读出 2 条信息，etag/chunked/文件名/分块偏移、响应文件名和脏文件列表全部保留。</td></tr>
+<tr><td class="i">2</td><td class="m">migrateFromVersion1_missingTables</td><td class="d">旧库为版本 1，只有 breakpoint 和 block 表、没有响应文件名表和脏文件表，期望迁移后能读出 1 条信息，响应文件名 map 和脏文件列表为空。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-RemitStoreOnSQLiteTest" data-cls="RemitStoreOnSQLiteTest">
+<summary><span class="cls">RemitStoreOnSQLiteTest</span><span class="tag info">19 个测试</span><span style="color:var(--muted);font-size:13px">→ RemitStoreOnSQLite</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.RemitStoreOnSQLite</code><br>源码：<code>okdownload-breakpoint-sqlite/src/main/kotlin/com/liulishuo/okdownload/core/breakpoint/RemitStoreOnSQLite.kt</code><br>测试文件：<code>okdownload-breakpoint-sqlite/src/test/kotlin/com/liulishuo/okdownload/core/breakpoint/RemitStoreOnSQLiteTest.kt</code></p>
+<p class="purpose">验证“延迟入库”存储：任务尚不允许写库时只写内存缓存，允许后才委托给 BreakpointStoreOnSQLite，并在任务结束时决定丢弃或补写数据库。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">createAndInsert_notFreeToDatabase</td><td class="d">任务暂不允许写库（isNotFreeToDatabase=true）时 createAndInsert，期望只写内存缓存、不调用数据库 insert。</td></tr>
+<tr><td class="i">2</td><td class="m">createAndInsert_freeToDatabase</td><td class="d">任务允许写库时 createAndInsert，期望不走内存缓存，而是交给 BreakpointStoreOnSQLite 处理。</td></tr>
+<tr><td class="i">3</td><td class="m">onTaskStart</td><td class="d">onTaskStart(1) 期望转交 RemitSyncToDBHelper.onTaskStart(1)，开始计时延迟入库。</td></tr>
+<tr><td class="i">4</td><td class="m">onSyncToFilesystemSuccess_notFreeToDatabase</td><td class="d">暂不允许写库时分块同步成功，期望只更新内存缓存、不调用 updateBlockIncrease。</td></tr>
+<tr><td class="i">5</td><td class="m">onSyncToFilesystemSuccess_freeToDatabase</td><td class="d">允许写库时分块同步成功，期望不走内存缓存而交给 BreakpointStoreOnSQLite。</td></tr>
+<tr><td class="i">6</td><td class="m">update_notFreeToDatabase</td><td class="d">暂不允许写库时 update，期望只更新内存缓存、不调用数据库 updateInfo。</td></tr>
+<tr><td class="i">7</td><td class="m">update_freeToDatabase</td><td class="d">允许写库时 update，期望不走内存缓存而交给 BreakpointStoreOnSQLite.update。</td></tr>
+<tr><td class="i">8</td><td class="m">onTaskEnd</td><td class="d">任务以 COMPLETED 结束，期望通知缓存并调用 remitHelper.discard 丢弃待入库数据。</td></tr>
+<tr><td class="i">9</td><td class="m">onTaskEnd_notCompleted</td><td class="d">任务以 CANCELED 结束，期望通知缓存并调用 remitHelper.endAndEnsureToDB 确保断点写入数据库。</td></tr>
+<tr><td class="i">10</td><td class="m">remove</td><td class="d">remove(1) 期望从内存缓存删除并调用 remitHelper.discard(1)。</td></tr>
+<tr><td class="i">11</td><td class="m">syncCacheToDB</td><td class="d">把缓存同步到库：总是在事务内先 removeInfo；文件名为空或已下载量为 0 时不 insert，两者都满足（有文件名且 totalOffset&gt;0）才 insert。</td></tr>
+<tr><td class="i">12</td><td class="m wrap">setRemitToDBDelayMillis_storeIsNotRemitStoreOnSQLite_throw</td><td class="d">OkDownload 的 breakpointStore 不是 RemitStoreOnSQLite 时调用 setRemitToDBDelayMillis(1)，期望抛 IllegalStateException。</td></tr>
+<tr><td class="i">13</td><td class="m">setRemitToDBDelayMillis</td><td class="d">breakpointStore 是使用真实 RemitSyncToDBHelper 的 RemitStoreOnSQLite 时，设置 -1 期望延迟被修正为 0，设置 1 期望为 1。</td></tr>
+<tr><td class="i">14</td><td class="m">syncCacheToDB_list</td><td class="d">传入 id 列表 [1,2] 同步，期望共开启 3 次事务（外层 1 次 + 每个 id 嵌套 1 次）并逐个调用 syncCacheToDB(id)。</td></tr>
+<tr><td class="i">15</td><td class="m">removeInfo</td><td class="d">removeInfo(1) 期望直接删除数据库中的该条信息。</td></tr>
+<tr><td class="i">16</td><td class="m">getAfterCompleted</td><td class="d">getAfterCompleted 期望始终返回 null。</td></tr>
+<tr><td class="i">17</td><td class="m">markFileDirty</td><td class="d">markFileDirty 期望原样返回 BreakpointStoreOnSQLite 的结果（true/false 各验证一次）。</td></tr>
+<tr><td class="i">18</td><td class="m">markFileClear</td><td class="d">markFileClear 期望原样返回 BreakpointStoreOnSQLite 的结果（true/false 各验证一次）。</td></tr>
+<tr><td class="i">19</td><td class="m">isFileDirty</td><td class="d">isFileDirty 期望原样返回 BreakpointStoreOnSQLite 的结果（true/false 各验证一次）。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-RemitSyncExecutorTest" data-cls="RemitSyncExecutorTest">
+<summary><span class="cls">RemitSyncExecutorTest</span><span class="tag info">14 个测试</span><span style="color:var(--muted);font-size:13px">→ RemitSyncExecutor</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.RemitSyncExecutor</code><br>源码：<code>okdownload-breakpoint-sqlite/src/main/kotlin/com/liulishuo/okdownload/core/breakpoint/RemitSyncExecutor.kt</code><br>测试文件：<code>okdownload-breakpoint-sqlite/src/test/kotlin/com/liulishuo/okdownload/core/breakpoint/RemitSyncExecutorTest.kt</code></p>
+<p class="purpose">验证延迟入库执行器向 Handler 投递/移除的消息类型与参数，以及处理各类消息时对“允许写库 id 集合”和 RemitAgent 的操作。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">shutdown</td><td class="d">shutdown 期望让 Handler 所在的 Looper quit。</td></tr>
+<tr><td class="i">2</td><td class="m">isFreeToDatabase</td><td class="d">id 在允许写库集合中时返回 true，移出后返回 false。</td></tr>
+<tr><td class="i">3</td><td class="m">postSyncInfoDelay</td><td class="d">postSyncInfoDelay(1, 10) 期望以 what=1 发送 10ms 延迟的空消息。</td></tr>
+<tr><td class="i">4</td><td class="m">postSync</td><td class="d">postSync(1) 发送 what=1 的空消息；postSync(列表) 发送 what=WHAT_SYNC_BUNCH_ID、obj 为该列表的消息。</td></tr>
+<tr><td class="i">5</td><td class="m">postRemoveInfo</td><td class="d">postRemoveInfo(1) 期望发送 what=WHAT_REMOVE_INFO、arg1=1 的消息。</td></tr>
+<tr><td class="i">6</td><td class="m">postRemoveFreeIds</td><td class="d">postRemoveFreeIds(列表) 期望发送 what=WHAT_REMOVE_FREE_BUNCH_ID、obj 为该列表的消息。</td></tr>
+<tr><td class="i">7</td><td class="m">postRemoveFreeId</td><td class="d">postRemoveFreeId(1) 期望发送 what=WHAT_REMOVE_FREE_ID、arg1=1 的消息。</td></tr>
+<tr><td class="i">8</td><td class="m">removePostWithId</td><td class="d">removePostWithId(1) 期望移除 Handler 中 what=1 的待处理消息。</td></tr>
+<tr><td class="i">9</td><td class="m">removePostWithIds</td><td class="d">removePostWithIds([1,2,3]) 期望逐个移除 what=1、2、3 的待处理消息。</td></tr>
+<tr><td class="i">10</td><td class="m">handleMessage_removeInfo</td><td class="d">处理 WHAT_REMOVE_INFO 消息，期望调用 agent.removeInfo(1) 并把 1 从允许写库集合移除。</td></tr>
+<tr><td class="i">11</td><td class="m">handleMessage_removeFreeBunchId</td><td class="d">处理 WHAT_REMOVE_FREE_BUNCH_ID 消息，期望把列表中的 id 全部移出允许写库集合。</td></tr>
+<tr><td class="i">12</td><td class="m">handleMessage_removeFreeId</td><td class="d">处理 WHAT_REMOVE_FREE_ID 消息，期望把 arg1 对应 id 移出允许写库集合。</td></tr>
+<tr><td class="i">13</td><td class="m">handleMessage_syncBunchId</td><td class="d">处理 WHAT_SYNC_BUNCH_ID 消息，期望调用 agent.syncCacheToDB(列表) 并把 1、2、3 加入允许写库集合。</td></tr>
+<tr><td class="i">14</td><td class="m">handleMessage_syncId</td><td class="d">处理 what=1（普通任务 id）的消息，期望调用 agent.syncCacheToDB(1) 并把 1 加入允许写库集合。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-RemitSyncToDBHelperTest" data-cls="RemitSyncToDBHelperTest">
+<summary><span class="cls">RemitSyncToDBHelperTest</span><span class="tag info">5 个测试</span><span style="color:var(--muted);font-size:13px">→ RemitSyncToDBHelper</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.breakpoint.RemitSyncToDBHelper</code><br>源码：<code>okdownload-breakpoint-sqlite/src/main/kotlin/com/liulishuo/okdownload/core/breakpoint/RemitSyncToDBHelper.kt</code><br>测试文件：<code>okdownload-breakpoint-sqlite/src/test/kotlin/com/liulishuo/okdownload/core/breakpoint/RemitSyncToDBHelperTest.kt</code></p>
+<p class="purpose">验证延迟入库辅助类在任务开始、结束、丢弃时向 RemitSyncExecutor 下达的指令。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">shutdown</td><td class="d">shutdown 期望转调 executor.shutdown。</td></tr>
+<tr><td class="i">2</td><td class="m">isNotFreeToDatabase</td><td class="d">isNotFreeToDatabase 期望返回 executor.isFreeToDatabase 的取反结果。</td></tr>
+<tr><td class="i">3</td><td class="m">onTaskStart</td><td class="d">onTaskStart(1) 期望先移除 id 1 的旧消息，再按当前 delayMillis 投递延迟同步。</td></tr>
+<tr><td class="i">4</td><td class="m">endAndEnsureToDB</td><td class="d">任务已允许写库时结束：移除旧消息并 postRemoveFreeId、不再 postSync；未允许写库时结束：先 postSync 立即入库再 postRemoveFreeId。</td></tr>
+<tr><td class="i">5</td><td class="m">discard</td><td class="d">discard(1) 期望移除 id 1 的待处理消息并投递 postRemoveInfo(1) 删除数据库记录。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-SQLiteExceptionTest" data-cls="SQLiteExceptionTest">
+<summary><span class="cls">SQLiteExceptionTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ SQLiteException</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.exception.SQLiteException</code><br>源码：<code>okdownload-breakpoint-sqlite/src/main/kotlin/com/liulishuo/okdownload/core/exception/SQLiteException.kt</code><br>测试文件：<code>okdownload-breakpoint-sqlite/src/test/kotlin/com/liulishuo/okdownload/core/exception/SQLiteExceptionTest.kt</code></p>
+<p class="purpose">验证 SQLiteException 构造参数会成为异常消息。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">constructor</td><td class="d">用 &quot;message&quot; 构造异常，期望 message 属性等于 &quot;message&quot;。</td></tr>
+</table>
+</div>
+</details>
+
+<h2 id="m-okdownload-connection-okhttp">5. okdownload-connection-okhttp <span style="color:var(--muted);font-weight:400;font-size:16px">OkHttp 连接 · 1 个类 / 14 个测试</span></h2>
+<p>基于 OkHttp3 的 DownloadConnection：请求头、HEAD/GET、响应读取与重定向。</p>
+<details class="tc" id="c-DownloadOkHttp3ConnectionTest" data-cls="DownloadOkHttp3ConnectionTest">
+<summary><span class="cls">DownloadOkHttp3ConnectionTest</span><span class="tag info">14 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadOkHttp3Connection</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.core.connection.DownloadOkHttp3Connection</code><br>源码：<code>okdownload-connection-okhttp/src/main/java/com/liulishuo/okdownload/core/connection/DownloadOkHttp3Connection.kt</code><br>测试文件：<code>okdownload-connection-okhttp/src/test/kotlin/com/liulishuo/okdownload/core/connection/DownloadOkHttp3ConnectionTest.kt</code></p>
+<p class="purpose">用 mock 的 OkHttpClient/Call 验证基于 OkHttp 的连接实现：请求构造、执行、响应读取、释放、重定向地址以及 Factory 的 builder 处理。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">release</td><td class="d">已有响应时调用 release，期望关闭响应体并把 response 置为 null。</td></tr>
+<tr><td class="i">2</td><td class="m">createCreator_withBuilder_Assigned</td><td class="d">给 Factory 设置带代理的 OkHttpClient.Builder，期望 builder() 返回该实例且创建出的连接使用该代理。</td></tr>
+<tr><td class="i">3</td><td class="m">createCreator_customizeWithoutBuilder_newOne</td><td class="d">未设置 builder 的 Factory 调用 builder()，期望自动新建一个非空 builder。</td></tr>
+<tr><td class="i">4</td><td class="m">createCreator_withoutBuilder_newOne</td><td class="d">未设置 builder 的 Factory 创建连接，期望连接内部的 client 非空。</td></tr>
+<tr><td class="i">5</td><td class="m">getInputStream_responseIsNull_throwException</td><td class="d">尚未执行请求（无响应）时 getInputStream，期望抛 IOException。</td></tr>
+<tr><td class="i">6</td><td class="m">getInputStream_executed_getRightInputStream</td><td class="d">execute 后 getInputStream，期望返回响应体 byteStream() 给出的那个流。</td></tr>
+<tr><td class="i">7</td><td class="m">addHeader_getRequestHeaderFiles_meet</td><td class="d">添加 mock、mock1（两个值）请求头，期望 getRequestProperty 取到单值、requestProperties 有 2 个 key 共 3 个值；不存在的 key 返回 null。</td></tr>
+<tr><td class="i">8</td><td class="m">getResponseHeaderFields_noResponse_null</td><td class="d">无响应时 responseHeaderFields 和 getResponseHeaderField 都返回 null。</td></tr>
+<tr><td class="i">9</td><td class="m wrap">getResponseHeaderFields_responseNotNull_getHeaders</td><td class="d">响应带 test-key 头时，期望 responseHeaderFields 和 getResponseHeaderField 都能取到 test-value。</td></tr>
+<tr><td class="i">10</td><td class="m">execute</td><td class="d">用 mock 的 Request.Builder 构造连接后 execute，期望用 builder.build() 得到的请求调用 client.newCall 并执行 call.execute。</td></tr>
+<tr><td class="i">11</td><td class="m">getResponseCode_responseIsNull_throwException</td><td class="d">无响应时 getResponseCode，期望抛 IOException。</td></tr>
+<tr><td class="i">12</td><td class="m">getResponseCode_responseNotNull_getCode</td><td class="d">响应码为 201 时 execute 后 getResponseCode，期望返回 201。</td></tr>
+<tr><td class="i">13</td><td class="m">setRequestMethod</td><td class="d">setRequestMethod(&quot;HEAD&quot;) 期望返回 true 并调用 builder.method(&quot;HEAD&quot;, ...)。</td></tr>
+<tr><td class="i">14</td><td class="m">getRedirectLocation</td><td class="d">响应没有 priorResponse 时 redirectLocation 为 null；带 302 的 priorResponse 时，期望返回最终响应所对应请求的 URL。</td></tr>
+</table>
+</div>
+</details>
+
+<h2 id="m-okdownload-filedownloader">6. okdownload-filedownloader <span style="color:var(--muted);font-weight:400;font-size:16px">FileDownloader 兼容层 · 9 个类 / 55 个测试</span></h2>
+<p>把旧 FileDownloader API 适配到 OkDownload：任务适配、监听回调转换、进度/重试辅助、队列与多跳重定向。</p>
+<details class="tc" id="c-CompatListenerAssistTest" data-cls="CompatListenerAssistTest">
+<summary><span class="cls">CompatListenerAssistTest</span><span class="tag info">20 个测试</span><span style="color:var(--muted);font-size:13px">→ CompatListenerAssist</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.filedownloader.CompatListenerAssist</code><br>源码：<code>okdownload-filedownloader/src/main/java/com/liulishuo/filedownloader/CompatListenerAssist.kt</code><br>测试文件：<code>okdownload-filedownloader/src/test/java/com.liulishuo.filedownloader/CompatListenerAssistTest.kt</code></p>
+<p class="purpose">验证把 OkDownload 的回调翻译成旧 FileDownloader 回调（pending/started/connected/progress/paused/warn/error/retry/completed）的兼容层，包括按 EndCause 分流和错误类型转换。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">taskStart</td><td class="d">DownloadTask 上没挂 DownloadTaskAdapter 时不回调；挂上后 taskStart 依次回调 pending(adapter, 1, 2) 和 started(adapter)。</td></tr>
+<tr><td class="i">2</td><td class="m">connectStart</td><td class="d">首次 connectStart 会把 taskConnected 置为 true；找不到 adapter 时不回调 connected，找到时回调 connected(adapter, etag, isResumable, 1, 2)，并用总长度 2 计算进度回调间隔、用已下载 1 初始化 ProgressAssist。</td></tr>
+<tr><td class="i">3</td><td class="m">fetchProgress</td><td class="d">找不到 adapter 时不转发进度；找到后 fetchProgress(task, 5) 转交给 ProgressAssist.onProgress(adapter, 5, callback)。</td></tr>
+<tr><td class="i">4</td><td class="m">taskEnd_doNothing</td><td class="d">任务上没有 adapter 时 taskEnd(CANCELED) 不调用 handleError/handleCanceled/handleWarn/handleComplete/onTaskFinish 中任何一个。</td></tr>
+<tr><td class="i">5</td><td class="m">taskEnd_handleError</td><td class="d">EndCause 为 PRE_ALLOCATE_FAILED 和 ERROR 时都走 handleError，并各执行一次 onTaskFinish 和 clearProgress（共 2 次）。</td></tr>
+<tr><td class="i">6</td><td class="m">taskEnd_handleCanceled</td><td class="d">EndCause 为 CANCELED 时调用 handleCanceled、onTaskFinish，并清空进度。</td></tr>
+<tr><td class="i">7</td><td class="m">taskEnd_handleWarn</td><td class="d">EndCause 为 FILE_BUSY 和 SAME_TASK_BUSY 时分别调用 handleWarn(adapter, cause, null)，各清一次进度，并对 SpeedCalculator 执行 flush（共 2 次）。</td></tr>
+<tr><td class="i">8</td><td class="m">taskEnd_handleComplete</td><td class="d">EndCause 为 COMPLETED 时调用 handleComplete、onTaskFinish，并清空进度。</td></tr>
+<tr><td class="i">9</td><td class="m">handleCanceled</td><td class="d">取消时以 ProgressAssist 的已下载字节 1 和总字节 2 回调 paused(adapter, 1, 2)。</td></tr>
+<tr><td class="i">10</td><td class="m">handleWarn</td><td class="d">handleWarn 直接回调 callback.warn(adapter)。</td></tr>
+<tr><td class="i">11</td><td class="m">handleError_interceptByRetry</td><td class="d">RetryAssist 允许重试（已重试 1 次）时回调 retry(adapter, null, 2, 1) 并执行 doRetry(task)，不回调 error。</td></tr>
+<tr><td class="i">12</td><td class="m">handleError_withNetWorkPolicyException</td><td class="d">没有 RetryAssist 且异常为 NetworkPolicyException 时不重试，回调 error 时异常被转换成 FileDownloadNetworkPolicyException。</td></tr>
+<tr><td class="i">13</td><td class="m">handleError_withPreAllocateException</td><td class="d">异常为 PreAllocateException 时不重试，回调 error 的异常类型正好是 FileDownloadOutOfSpaceException。</td></tr>
+<tr><td class="i">14</td><td class="m">handleError_withDownloadSecurityException</td><td class="d">异常为 DownloadSecurityException 时不重试，回调 error 的异常类型正好是 FileDownloadSecurityException。</td></tr>
+<tr><td class="i">15</td><td class="m">handleError_withOtherException</td><td class="d">没有 RetryAssist、普通异常时不回调 retry，直接回调 error。</td></tr>
+<tr><td class="i">16</td><td class="m">onTaskFinish</td><td class="d">任务结束时逐个调用 adapter 的 FinishListener.over(adapter)，并把 adapter 从 FileDownloadList 中移除。</td></tr>
+<tr><td class="i">17</td><td class="m">handleComplete_syncCallback</td><td class="d">非自动切 UI 线程且已建立连接时，同步回调 blockComplete 与 completed，isReuseOldFile 为 false。</td></tr>
+<tr><td class="i">18</td><td class="m">handleComplete_syncCallback_error</td><td class="d">未建立连接（复用旧文件）且 blockComplete 抛异常时，不回调 completed 而转为 handleError，isReuseOldFile 为 true。</td></tr>
+<tr><td class="i">19</td><td class="m">handleBlockComplete</td><td class="d">handleBlockComplete 在通过 uiHandler.post 执行的任务里依次回调 blockComplete 和 completed。</td></tr>
+<tr><td class="i">20</td><td class="m">handleBlockComplete_error</td><td class="d">blockComplete 抛异常时转为 handleError，且不再回调 completed。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadTaskAdapterTest" data-cls="DownloadTaskAdapterTest">
+<summary><span class="cls">DownloadTaskAdapterTest</span><span class="tag info">6 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadTaskAdapter</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.filedownloader.DownloadTaskAdapter</code><br>源码：<code>okdownload-filedownloader/src/main/java/com/liulishuo/filedownloader/DownloadTaskAdapter.kt</code><br>测试文件：<code>okdownload-filedownloader/src/test/java/com.liulishuo.filedownloader/DownloadTaskAdapterTest.kt</code></p>
+<p class="purpose">验证旧 BaseDownloadTask 接口的适配实现：builder 各项配置、默认值、请求头、加入列表标记、attachKey 以及组装内部 OkDownload DownloadTask。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">build</td><td class="d">链式设置 path/listener/回调次数 200/最小间隔 50/tag/强制重下/重试 4 次/同步回调/仅 WiFi 后，组装出的 adapter 各属性与设置值一致；setPath(&quot;pp&quot;, true) 时 isPathAsDirectory 为 true。</td></tr>
+<tr><td class="i">2</td><td class="m">build_default</td><td class="d">只设 url 和 listener 时，path 取默认保存路径（根目录 /sdcard + url 推导），回调最小间隔为默认值，同步回调、仅 WiFi、强制重下均为 false。</td></tr>
+<tr><td class="i">3</td><td class="m">addHeader</td><td class="d">addHeader(&quot;a:b&quot;) 和 addHeader(&quot;c&quot;, &quot;d&quot;) 两种写法都能写进 builder.headerMap，得到 a=b、c=d。</td></tr>
+<tr><td class="i">4</td><td class="m">marAdded2List</td><td class="d">调用 markAdded2List() 后 isMarkedAdded2List 为 true。</td></tr>
+<tr><td class="i">5</td><td class="m">setAttachKeyDefault</td><td class="d">没有 listener 时 attachKey 取 adapter 自身 hashCode；设置 listener 后再调用则取 listener 的 hashCode。</td></tr>
+<tr><td class="i">6</td><td class="m">assembleDownloadTask</td><td class="d">insureAssembleDownloadTask 会创建 downloadTask、compatListener、progressAssist，并把 adapter 挂到 task 上可被 findDownloadTaskAdapter 找回；未设重试次数时 retryAssist 为 null，设置 autoRetryTimes=3 重新组装后 retryAssist 非空。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-FileDownloadListTest" data-cls="FileDownloadListTest">
+<summary><span class="cls">FileDownloadListTest</span><span class="tag info">6 个测试</span><span style="color:var(--muted);font-size:13px">→ FileDownloadList</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.filedownloader.FileDownloadList</code><br>源码：<code>okdownload-filedownloader/src/main/java/com/liulishuo/filedownloader/FileDownloadList.kt</code><br>测试文件：<code>okdownload-filedownloader/src/test/java/com.liulishuo.filedownloader/FileDownloadListTest.kt</code></p>
+<p class="purpose">验证全局任务列表 FileDownloadList 的查询、加入（队列任务/独立任务）、按 listener 取任务和移除逻辑，列表中预置了 id 为 1/2/3 的三个任务。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">get</td><td class="d">按 id 查询时，不存在的 id 0 返回 null；任务存在但 DownloadDispatcher 报告未在运行时也返回 null；正在运行的任务才能被取到。</td></tr>
+<tr><td class="i">2</td><td class="m">addQueueTask</td><td class="d">已在列表中的任务再次加入时列表大小不变；新任务加入后列表加 1，并调用 markAdded2List 和 insureAssembleDownloadTask。</td></tr>
+<tr><td class="i">3</td><td class="m">addIndependentTask</td><td class="d">加入独立任务时列表加 1 并调用 setAttachKeyDefault、markAdded2List；同一任务再加一次列表大小不变。</td></tr>
+<tr><td class="i">4</td><td class="m">assembleTasksToStart</td><td class="d">按 listener 组装待启动任务时返回全部 3 个并给每个设置 setAttachKeyByQueue(listener.hashCode())；换一个 listener 返回空；任务都已 attached 时也返回空。</td></tr>
+<tr><td class="i">5</td><td class="m">getByFileDownloadListener</td><td class="d">用陌生 listener 查询得到空列表，用预置任务共用的 listener 查询得到全部任务。</td></tr>
+<tr><td class="i">6</td><td class="m">remove_willRunningTask</td><td class="d">remove(null, null) 返回 false，移除列表中已有的任务返回 true。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-FileDownloadQueueSetTest" data-cls="FileDownloadQueueSetTest">
+<summary><span class="cls">FileDownloadQueueSetTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ FileDownloadQueueSet</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.filedownloader.FileDownloadQueueSet</code><br>源码：<code>okdownload-filedownloader/src/main/java/com/liulishuo/filedownloader/FileDownloadQueueSet.kt</code><br>测试文件：<code>okdownload-filedownloader/src/test/java/com.liulishuo.filedownloader/FileDownloadQueueSetTest.kt</code></p>
+<p class="purpose">验证 FileDownloadQueueSet 的并行/串行两种任务集合设置（原 start 测试已被注释掉，不计入）。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">downloadTogether</td><td class="d">用可变参数或 List 调用 downloadTogether 都会把任务存入 tasks（大小为 1、内容正确），且 isSerial 为 false。</td></tr>
+<tr><td class="i">2</td><td class="m">downloadSequentially</td><td class="d">用可变参数或 List 调用 downloadSequentially 都会把任务存入 tasks（大小为 1、内容正确），且 isSerial 为 true。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-ProgressAssistTest" data-cls="ProgressAssistTest">
+<summary><span class="cls">ProgressAssistTest</span><span class="tag info">8 个测试</span><span style="color:var(--muted);font-size:13px">→ ProgressAssist</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.filedownloader.progress.ProgressAssist</code><br>源码：<code>okdownload-filedownloader/src/main/java/com/liulishuo/filedownloader/progress/ProgressAssist.kt</code><br>测试文件：<code>okdownload-filedownloader/src/test/java/com.liulishuo.filedownloader/progress/ProgressAssistTest.kt</code></p>
+<p class="purpose">验证进度回调节流助手：根据期望回调次数和总长度计算回调字节间隔、按增量判断是否回调、累计已下载字节与清零。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">calculateCallbackMinIntervalBytes_noCallback</td><td class="d">期望回调次数为 0 时，无论总长度为 0 还是 100，回调间隔都被设为 NO_ANY_PROGRESS_CALLBACK（不回调进度）。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">calculateCallbackMinIntervalBytes_minIntervalBytes</td><td class="d">期望回调 10 次但总长度为 -1（未知）或 1 时，回调间隔取安全下限 CALLBACK_SAFE_MIN_INTERVAL_BYTES。</td></tr>
+<tr><td class="i">3</td><td class="m">calculateCallbackMinIntervalBytes</td><td class="d">期望回调 5 次、总长度 100 时，回调间隔为 20 字节。</td></tr>
+<tr><td class="i">4</td><td class="m">canCallbackProgress</td><td class="d">间隔为“不回调”时永远返回 false 且不累计；间隔为 10 时增量 5 返回 false（累计 5），再加 5 返回 true 并清零，增量 12 返回 true 且余下 2。</td></tr>
+<tr><td class="i">5</td><td class="m">onProgress</td><td class="d">间隔 20 字节、总长 100，逐字节调用 onProgress 100 次后，progress 回调恰好 5 次，已下载字节为 100。</td></tr>
+<tr><td class="i">6</td><td class="m">onProgress_noAnyProgress</td><td class="d">期望回调次数为 -1（不回调）时，100 次 onProgress 都交给 SpeedCalculator.downloading(1)，但一次 progress 回调都没有，已下载字节仍累计到 100。</td></tr>
+<tr><td class="i">7</td><td class="m">clearProgress</td><td class="d">clearProgress 把 incrementBytes 和 sofarBytesCounter 都从 100 清为 0。</td></tr>
+<tr><td class="i">8</td><td class="m">initSofarBytes</td><td class="d">initSofarBytes(100) 把已下载计数器设为 100。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-RetryAssistTest" data-cls="RetryAssistTest">
+<summary><span class="cls">RetryAssistTest</span><span class="tag info">4 个测试</span><span style="color:var(--muted);font-size:13px">→ RetryAssist</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.filedownloader.retry.RetryAssist</code><br>源码：<code>okdownload-filedownloader/src/main/java/com/liulishuo/filedownloader/retry/RetryAssist.kt</code><br>测试文件：<code>okdownload-filedownloader/src/test/java/com.liulishuo.filedownloader/retry/RetryAssistTest.kt</code></p>
+<p class="purpose">验证自动重试助手的计数与重试动作：最多重试 2 次，每次重试重新 enqueue 任务。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">constructor</td><td class="d">用重试次数 2 构造后 retryTimes 为 2、retriedTimes 为 0。</td></tr>
+<tr><td class="i">2</td><td class="m">doRetry</td><td class="d">每次 doRetry 都会把任务以 null listener 重新 enqueue，两次调用后 enqueue 共被调用 2 次。</td></tr>
+<tr><td class="i">3</td><td class="m">doRetry_error</td><td class="d">重试次数为 2 时，第三次调用 doRetry 抛出 RuntimeException。</td></tr>
+<tr><td class="i">4</td><td class="m">canRetry</td><td class="d">已重试 0 次、1 次时 canRetry 为 true，达到 2 次时为 false。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-FileDownloadSerialQueueTest" data-cls="FileDownloadSerialQueueTest">
+<summary><span class="cls">FileDownloadSerialQueueTest</span><span class="tag info">7 个测试</span><span style="color:var(--muted);font-size:13px">→ FileDownloadSerialQueue</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.filedownloader.util.FileDownloadSerialQueue</code><br>源码：<code>okdownload-filedownloader/src/main/java/com/liulishuo/filedownloader/util/FileDownloadSerialQueue.kt</code><br>测试文件：<code>okdownload-filedownloader/src/test/java/com.liulishuo.filedownloader/util/FileDownloadSerialQueueTest.kt</code></p>
+<p class="purpose">验证旧接口的串行队列如何委托给 OkDownload 的 DownloadSerialQueue 与 UnifiedListenerManager。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">constructor</td><td class="d">构造后持有传入的 listenerManager 和 serialQueue，并把 listenerManager 的 hostListener 设为串行队列的 listener。</td></tr>
+<tr><td class="i">2</td><td class="m">enqueue</td><td class="d">enqueue 一个任务时依次组装 DownloadTask、加入 FileDownloadList 独立任务、注册任务结束自动移除监听、把兼容 listener 挂到该任务，最后交给 serialQueue.enqueue。</td></tr>
+<tr><td class="i">3</td><td class="m">pause</td><td class="d">pause() 直接委托给 serialQueue.pause()。</td></tr>
+<tr><td class="i">4</td><td class="m">resume</td><td class="d">resume() 直接委托给 serialQueue.resume()。</td></tr>
+<tr><td class="i">5</td><td class="m">getWorkingTaskId</td><td class="d">读取 workingTaskId 时委托给 serialQueue.workingTaskId。</td></tr>
+<tr><td class="i">6</td><td class="m">getWaitingTaskCount</td><td class="d">读取 waitingTaskCount 时委托给 serialQueue.waitingTaskCount。</td></tr>
+<tr><td class="i">7</td><td class="m">shutDown</td><td class="d">shutdown 返回 serialQueue.shutdown() 给出的 3 个任务，并把每个任务对应的 adapter 从 FileDownloadList 中移除。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-FileDownloadUtilsTest" data-cls="FileDownloadUtilsTest">
+<summary><span class="cls">FileDownloadUtilsTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ FileDownloadUtils</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.filedownloader.util.FileDownloadUtils</code><br>源码：<code>okdownload-filedownloader/src/main/java/com/liulishuo/filedownloader/util/FileDownloadUtils.kt</code><br>测试文件：<code>okdownload-filedownloader/src/test/java/com.liulishuo.filedownloader/util/FileDownloadUtilsTest.kt</code></p>
+<p class="purpose">验证从 OkDownload DownloadTask 反查对应 DownloadTaskAdapter 的工具方法。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">findDownloadTaskAdapter</td><td class="d">没有挂 adapter 的任务返回 null；组装过的 adapter 能通过其 downloadTask 找回自己；url 和 path 相同（id 相同）的另一个 adapter 也只会找回它自己，而不是先前那个。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadConnectionAdapterTest" data-cls="DownloadConnectionAdapterTest">
+<summary><span class="cls">DownloadConnectionAdapterTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadConnectionAdapter</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.filedownloader.connection.DownloadConnectionAdapter</code><br>源码：<code>okdownload-filedownloader/src/main/java/com/liulishuo/filedownloader/connection/DownloadConnectionAdapter.kt</code><br>测试文件：<code>okdownload-filedownloader/src/test/java/com/liulishuo/filedownloader/connection/DownloadConnectionAdapterTest.kt</code></p>
+<p class="purpose">验证旧 FileDownloadConnection 适配为 OkDownload 连接时的重定向处理（多跳重定向修复的回归测试）。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">handleRedirect_multiHop_followsLocationOfLatestResponse</td><td class="d">原始请求 302 到 A、A 再 302 到 B、B 返回 200 时，连接工厂按顺序只创建 A 和 B，最终 redirectLocation 为 B、响应码 200、输入流来自 B；每一跳都先读 Location 再释放连接，A、B 都用 GET，B 直到 adapter.release() 才被释放。</td></tr>
+</table>
+</div>
+</details>
+
+<h2 id="m-okdownload-kotlin-enhance">7. okdownload-kotlin-enhance <span style="color:var(--muted);font-weight:400;font-size:16px">Kotlin 扩展 · 11 个类 / 47 个测试</span></h2>
+<p>Listener 的 Kotlin DSL 扩展、协程 await/execute/enqueue 扩展、DownloadProgress/DownloadResult 与 progressFlow。</p>
+<details class="tc" id="c-DownloadContextListenerExtensionTest" data-cls="DownloadContextListenerExtensionTest">
+<summary><span class="cls">DownloadContextListenerExtensionTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ createDownloadContextListener</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.listener.createDownloadContextListener</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/listener/DownloadContextListenerExtension.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadContextListenerExtensionTest.kt</code></p>
+<p class="purpose">验证用 lambda 创建 DownloadContextListener 的 Kotlin 扩展函数能把回调转发到对应 lambda。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">create DownloadContextListener only with queue end callback</td><td class="d">只传 onQueueEnd 时，taskEnd 不会出错，queueEnd(context) 会调用 onQueueEnd(context)。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">create DownloadContextListener with all callbacks</td><td class="d">同时传入两个 lambda 时，taskEnd 的 5 个参数原样转给 onQueueTaskEnd，queueEnd 转给 onQueueEnd。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListener1ExtensionTest" data-cls="DownloadListener1ExtensionTest">
+<summary><span class="cls">DownloadListener1ExtensionTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ createListener1</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.listener.createListener1</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/listener/DownloadListener1Extension.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadListener1ExtensionTest.kt</code></p>
+<p class="purpose">验证 createListener1 用 lambda 构造 DownloadListener1，各回调只转发给对应 lambda。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">create DownloadListener1 with only end call back</td><td class="d">只传 taskEnd lambda 时，依次触发 taskStart/connected/retry/progress/taskEnd，只有 taskEnd 被以相同参数转发且 lambda 没有其他调用。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">create DownloadListener1 with all callbacks</td><td class="d">传齐 5 个 lambda 时，taskStart、retry、connected(3, 100, 300)、progress(100, 300)、taskEnd 分别原样转发给各自 lambda，且每个 lambda 只被调用一次。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListener2ExtensionTest" data-cls="DownloadListener2ExtensionTest">
+<summary><span class="cls">DownloadListener2ExtensionTest</span><span class="tag info">1 个测试</span><span style="color:var(--muted);font-size:13px">→ createListener2</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.listener.createListener2</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/listener/DownloadListener2Extension.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadListener2ExtensionTest.kt</code></p>
+<p class="purpose">验证 createListener2 用 lambda 构造只关心开始/结束的 DownloadListener2。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">create DownloadListener2</td><td class="d">taskStart(task) 转发给 onTaskStart，taskEnd(task, cause, exception) 转发给 onTaskEnd，且没有多余调用。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListener3ExtensionTest" data-cls="DownloadListener3ExtensionTest">
+<summary><span class="cls">DownloadListener3ExtensionTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ createListener3</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.listener.createListener3</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/listener/DownloadListener3Extension.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadListener3ExtensionTest.kt</code></p>
+<p class="purpose">验证 createListener3 按 EndCause 把结束事件分派到 completed/canceled/warn/error，并在每次结束时调用 onTerminal。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">create DownloadTaskListener3 with only terminal callback</td><td class="d">只传 onTerminal 时，SAME_TASK_BUSY、COMPLETED、CANCELED、ERROR 四次 taskEnd 恰好触发 onTerminal 4 次，retry/connected/taskStart/progress 不触发它。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">create DownloadTaskListener3 with all callbacks</td><td class="d">传齐回调时，SAME_TASK_BUSY→onWarn、COMPLETED→onCompleted、CANCELED→onCanceled、ERROR→onError(task, e)，每次结束都累加调用 onTerminal（到 4 次），retry/connected/taskStart/progress 分别转给 onRetry/onConnected/onStarted/onProgress。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListener4ExtensionTest" data-cls="DownloadListener4ExtensionTest">
+<summary><span class="cls">DownloadListener4ExtensionTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ createListener4</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.listener.createListener4</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/listener/DownloadListener4Extension.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadListener4ExtensionTest.kt</code></p>
+<p class="purpose">验证 createListener4 用 lambda 构造按分块回调的 DownloadListener4。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">create DownloadListener4 with only task end callback</td><td class="d">只传 taskEnd lambda 时，依次触发 8 个回调后只有 taskEnd(task, cause, realCause, model) 被转发。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">create DownloadListener4 with callbacks</td><td class="d">传齐 8 个 lambda 时，taskStart、connectStart、connectEnd(200)、infoReady、progressBlock、progress、blockEnd、taskEnd 都以相同参数转发给对应 lambda，且无多余调用。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListener4WithSpeedExtensionTest" data-cls="DownloadListener4WithSpeedExtensionTest">
+<summary><span class="cls">DownloadListener4WithSpeedExtensionTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ createListener4WithSpeed</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.listener.createListener4WithSpeed</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/listener/DownloadListener4WithSpeedExtension.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadListener4WithSpeedExtensionTest.kt</code></p>
+<p class="purpose">验证 createListener4WithSpeed 用 lambda 构造带测速信息的 DownloadListener4WithSpeed。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">create DownloadListener4WithSpeed with only task end callback</td><td class="d">只传 taskEnd lambda 时，依次触发全部回调后只有 taskEnd(task, cause, realCause, speedCalculator) 被转发。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">create DownloadListener4WithSpeed with all callbacks</td><td class="d">传齐 8 个 lambda 时，taskStart、connectStart、connectEnd、infoReady、progressBlock、progress、blockEnd、taskEnd（带 SpeedCalculator）都原样转发给对应 lambda。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadListenerExtensionTest" data-cls="DownloadListenerExtensionTest">
+<summary><span class="cls">DownloadListenerExtensionTest</span><span class="tag info">9 个测试</span><span style="color:var(--muted);font-size:13px">→ com.liulishuo.okdownload.kotlin.listener.createListener / switchToExceptProgressListener</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.listener.createListener / switchToExceptProgressListener</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/listener/DownloadListenerExtension.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadListenerExtensionTest.kt</code></p>
+<p class="purpose">验证 createListener 构造的完整 DownloadListener 的转发行为，以及各类 listener 调用 switchToExceptProgressListener 后屏蔽进度回调、保留其他回调。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">create a download listener only reacting task end callback</td><td class="d">只传 taskEnd lambda 时，触发全部 11 个回调后只有 taskEnd(task, cause, exception) 被转发。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">create a download listener with all callbacks</td><td class="d">传齐 11 个 lambda 时，taskStart、connectTrialStart/End、downloadFromBeginning/Breakpoint、connectStart/End、fetchStart/Progress/End、taskEnd 逐一以相同参数转发且各只调用一次。</td></tr>
+<tr><td class="i">3</td><td class="m wrap">DownloadListener dispels progress callback</td><td class="d">普通 DownloadListener 转成“去进度”版本后，fetchProgress 一次都不转发，其余 10 个回调照常转发。</td></tr>
+<tr><td class="i">4</td><td class="m wrap">DownloadListenerBunch dispels progress callback</td><td class="d">两个 listener 组成的 DownloadListenerBunch 转成去进度版本后，fetchProgress 不会到达任何一个，其余回调照常，taskEnd 被两个 listener 各收到一次（共 2 次）。</td></tr>
+<tr><td class="i">5</td><td class="m wrap">DownloadListener1 dispels progress callback</td><td class="d">DownloadListener1 转成去进度版本后，taskStart 和 taskEnd lambda 仍被调用，progress lambda 一次都不调用。</td></tr>
+<tr><td class="i">6</td><td class="m wrap">DownloadListener2 dispels progress callback</td><td class="d">DownloadListener2 本身没有进度回调，switchToExceptProgressListener 直接返回同一个对象。</td></tr>
+<tr><td class="i">7</td><td class="m wrap">DownloadListener3 dispels progress callback</td><td class="d">DownloadListener3 转成去进度版本后，onStarted、onConnected、onCompleted 仍被调用，onProgress 一次都不调用。</td></tr>
+<tr><td class="i">8</td><td class="m wrap">DownloadListener4 dispels progress callback</td><td class="d">DownloadListener4 转成去进度版本后，taskStart/connectStart/connectEnd/infoReady/progressBlock/blockEnd/taskEnd 仍转发，而 progress（总进度）lambda 不被调用。</td></tr>
+<tr><td class="i">9</td><td class="m wrap">DownloadListener4WithSpeed dispels progress callback</td><td class="d">DownloadListener4WithSpeed 转成去进度版本后，infoReady/progressBlock/blockEnd/taskEnd 等带速度回调仍转发，而 progress（总进度）lambda 不被调用。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadProgressTest" data-cls="DownloadProgressTest">
+<summary><span class="cls">DownloadProgressTest</span><span class="tag info">5 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadProgress</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.DownloadProgress</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/DownloadProgress.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadProgressTest.kt</code></p>
+<p class="purpose">验证协程/Flow 进度数据类 DownloadProgress 的总长度未知判断与进度比例计算。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">totalUnknown returns true</td><td class="d">totalLength 为 -1 时 totalUnknown() 返回 true。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">totalUnknown returns false</td><td class="d">totalLength 为 200 时 totalUnknown() 返回 false。</td></tr>
+<tr><td class="i">3</td><td class="m wrap">progress returns unknown progress</td><td class="d">总长度 -1，或总长度 0 但已下载 1 时，progress() 返回 UNKNOWN_PROGRESS。</td></tr>
+<tr><td class="i">4</td><td class="m wrap">progress returns full progress</td><td class="d">已下载 100/总长 100 以及 0/0 两种情况下 progress() 都返回 1f。</td></tr>
+<tr><td class="i">5</td><td class="m wrap">progress returns half progress</td><td class="d">已下载 50/总长 100 时 progress() 返回 0.5f。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadResultTest" data-cls="DownloadResultTest">
+<summary><span class="cls">DownloadResultTest</span><span class="tag info">2 个测试</span><span style="color:var(--muted);font-size:13px">→ DownloadResult</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.DownloadResult</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/DownloadResult.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadResultTest.kt</code></p>
+<p class="purpose">验证 await() 返回结果 DownloadResult 对结束原因的判断。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m">becauseOfCompleted</td><td class="d">EndCause.COMPLETED 构造的结果 becauseOfCompleted() 为 true。</td></tr>
+<tr><td class="i">2</td><td class="m">becauseOfRepeatedTask</td><td class="d">EndCause.SAME_TASK_BUSY 和 FILE_BUSY 构造的结果 becauseOfRepeatedTask() 都为 true。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadTaskExtensionTest" data-cls="DownloadTaskExtensionTest">
+<summary><span class="cls">DownloadTaskExtensionTest</span><span class="tag info">16 个测试</span><span style="color:var(--muted);font-size:13px">→ com.liulishuo.okdownload.kotlin.DownloadTaskExtension (execute*/enqueue*/spChannel/await)</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.DownloadTaskExtension (execute*/enqueue*/spChannel/await)</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/DownloadTaskExtension.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadTaskExtensionTest.kt</code></p>
+<p class="purpose">验证 DownloadTask 的 Kotlin 扩展：各种 lambda 版 execute/enqueue、进度 Channel（spChannel）以及挂起函数 await 的成功、失败、取消行为。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">execute DownloadTask with DownloadListener</td><td class="d">task.execute { 结束 lambda } 只会调用一次 task.execute(listener)，没有其他交互。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">execute DownloadTask with DownloadListener1</td><td class="d">task.execute1 { ... } 只会调用一次 task.execute(listener)。</td></tr>
+<tr><td class="i">3</td><td class="m wrap">execute DownloadTask with DownloadListener3</td><td class="d">task.execute3 { ... } 只会调用一次 task.execute(listener)。</td></tr>
+<tr><td class="i">4</td><td class="m wrap">execute DownloadTask with DownloadListener2</td><td class="d">task.execute2(onTaskStart, onTaskEnd) 只会调用一次 task.execute(listener)。</td></tr>
+<tr><td class="i">5</td><td class="m wrap">execute DownloadTask with DownloadListener4</td><td class="d">task.execute4 { ... } 只会调用一次 task.execute(listener)。</td></tr>
+<tr><td class="i">6</td><td class="m wrap">execute DownloadTask with DownloadListener4WithSpeed</td><td class="d">task.execute4WithSpeed { ... } 只会调用一次 task.execute(listener)。</td></tr>
+<tr><td class="i">7</td><td class="m wrap">enqueue DownloadTask with DownloadListener</td><td class="d">task.enqueue { 结束 lambda } 只会调用一次 task.enqueue(listener)，没有其他交互。</td></tr>
+<tr><td class="i">8</td><td class="m wrap">enqueue DownloadTask with DownloadListener1</td><td class="d">task.enqueue1 { ... } 只会调用一次 task.enqueue(listener)。</td></tr>
+<tr><td class="i">9</td><td class="m wrap">enqueue DownloadTask with DownloadListener3</td><td class="d">task.enqueue3 { ... } 只会调用一次 task.enqueue(listener)。</td></tr>
+<tr><td class="i">10</td><td class="m wrap">enqueue DownloadTask with DownloadListener2</td><td class="d">task.enqueue2(onTaskStart, onTaskEnd) 只会调用一次 task.enqueue(listener)。</td></tr>
+<tr><td class="i">11</td><td class="m wrap">enqueue DownloadTask with DownloadListener4</td><td class="d">task.enqueue4 { ... } 只会调用一次 task.enqueue(listener)。</td></tr>
+<tr><td class="i">12</td><td class="m wrap">enqueue DownloadTask with DownloadListener4WithSpeed</td><td class="d">task.enqueue4WithSpeed { ... } 只会调用一次 task.enqueue(listener)。</td></tr>
+<tr><td class="i">13</td><td class="m wrap">get progress channel with previous listener</td><td class="d">已 enqueue 的任务调用 spChannel() 会替换 listener；之后 fetchProgress 到 200 时 Channel 能收到 currentOffset=200，taskEnd 后 Channel 关闭，再来的进度 300 不会被发出。</td></tr>
+<tr><td class="i">14</td><td class="m wrap">DownloadTask await success</td><td class="d">enqueue 后以 COMPLETED 结束时 await 返回 becauseOfCompleted 的结果并执行传入的 block；以 FILE_BUSY 或 SAME_TASK_BUSY 结束时返回 becauseOfRepeatedTask 的结果。</td></tr>
+<tr><td class="i">15</td><td class="m wrap">DownloadTask await failed</td><td class="d">任务以 ERROR 和 IllegalStateException(&quot;test error&quot;) 结束时，await 抛出同类型、同消息的异常。</td></tr>
+<tr><td class="i">16</td><td class="m wrap">DownloadTask await cancelled</td><td class="d">任务只开始不结束、协程作用域被 cancel(&quot;test cancel&quot;) 时，await 抛出 CancellationException，消息为 &quot;test cancel&quot;。</td></tr>
+</table>
+</div>
+</details>
+<details class="tc" id="c-DownloadTaskFlowTest" data-cls="DownloadTaskFlowTest">
+<summary><span class="cls">DownloadTaskFlowTest</span><span class="tag info">4 个测试</span><span style="color:var(--muted);font-size:13px">→ progressFlow</span></summary>
+<div class="body">
+<p class="meta">被测类：<code>com.liulishuo.okdownload.kotlin.progressFlow</code><br>源码：<code>okdownload-kotlin-enhance/src/main/kotlin/com.liulishuo.okdownload.kotlin/DownloadTaskFlow.kt</code><br>测试文件：<code>okdownload-kotlin-enhance/src/test/java/com/liulishuo/okdownload/kotlin/DownloadTaskFlowTest.kt</code></p>
+<p class="purpose">验证 DownloadTask.progressFlow()：以 Flow 形式发出进度，同时不打断原有 listener，并在结束、取消或任务未运行时正确收尾。</p>
+<table>
+<tr><th>#</th><th>测试方法</th><th>验证内容</th></tr>
+<tr><td class="i">1</td><td class="m wrap">emits progress, keeps forwarding to the original listener and completes on taskEnd</td><td class="d">收集 progressFlow 时 fetchProgress 到 200 会发出一条 currentOffset=200 的进度，taskEnd(COMPLETED) 后 Flow 正常结束；原 listener 照样收到 fetchProgress 和 taskEnd，且任务的 listener 被还原成原来那个。</td></tr>
+<tr><td class="i">2</td><td class="m wrap">restores the original listener when collection is cancelled</td><td class="d">开始收集后任务 listener 被替换，取消收集协程后 listener 恢复为原 listener。</td></tr>
+<tr><td class="i">3</td><td class="m wrap">two collectors both receive progress</td><td class="d">两个收集者先后订阅 progressFlow，fetchProgress 到 300 时两者都收到 currentOffset=300，而原 listener 只收到 1 次 fetchProgress（不会被重复转发）。</td></tr>
+<tr><td class="i">4</td><td class="m wrap">completes immediately when the task is not running</td><td class="d">任务不处于等待/运行状态时，progressFlow 不发出任何元素立即结束，任务 listener 保持为原 listener。</td></tr>
+</table>
+</div>
+</details>
+
+<h2 id="recent">8. 近期新增/改动的测试</h2>
+<p>以下是这次 2.0 升级（Java → Kotlin、SQLite → Room）中新增或行为有变化的测试，单独列出方便回顾。</p>
+<table>
+<tr><th>测试</th><th>改动</th></tr>
+<tr><td><a href="#c-RemitStoreOnSQLiteTest"><code>RemitStoreOnSQLiteTest</code></a><br><code>setRemitToDBDelayMillis</code><br><code>setRemitToDBDelayMillis_storeIsNotRemitStoreOnSQLite_throw</code></td><td><span class="tag warn">拆分</span> 旧 Java 版本在一个方法里先 <code>thrown.expect(IllegalStateException)</code>，随后调用就抛出异常、测试直接结束，后面对延迟时间的断言从未执行过（而且断言的还是 mock 出来的 helper）。现在拆成两个：一个只验证 store 不是 <code>RemitStoreOnSQLite</code> 时抛 <code>IllegalStateException</code>；另一个用真实的 <code>RemitSyncToDBHelper</code>，验证设置 -1 得到延迟 0、设置 1 得到延迟 1。</td></tr>
+<tr><td><a href="#c-DownloadConnectionAdapterTest"><code>DownloadConnectionAdapterTest</code></a><br><code>handleRedirect_multiHop_followsLocationOfLatestResponse</code></td><td><span class="tag ok">新增</span> 对应多跳重定向的 Bug 修复：以前每一跳的 <code>Location</code> 都从第一次响应里读，导致 302→302 链路跳不到最终地址。测试构造 原始→A→B→200 的链路，验证依次创建 A、B 两个连接、最终地址为 B、响应码 200、每一跳都在该连接 <code>ending()</code> 之前读取 Location，且都使用 GET。</td></tr>
+<tr><td><a href="#c-BreakpointSQLiteHelperTest"><code>BreakpointSQLiteHelperTest</code></a></td><td><span class="tag ok">新增</span> 断点库改为 Room 之后的增删改查测试，跑在 Room 内存数据库上：字段与分块读写、超过 5 GiB 的 offset 不被截断、重复 id 插入抛 <code>SQLiteException</code> 且不破坏已有分块、脏文件标记、响应文件名、<code>updateBlockIncrease</code>/<code>updateInfo</code>、删除，以及 <code>runInTransaction</code> 遇到 IOException 时回滚。</td></tr>
+<tr><td><a href="#c-LegacyMigrationTest"><code>LegacyMigrationTest</code></a></td><td><span class="tag ok">新增</span> 用旧版（Room 之前）格式手工建库，再通过 Room 打开，验证迁移：版本 3 的库（breakpoint、block、okdownloadResponseFilename、taskFileDirty 四张表，含一条孤儿 block）能完整读出 2 条记录；只有 breakpoint、block 两张表的版本 1 库也能读出记录，缺失的表按空数据处理。</td></tr>
+<tr><td><a href="#c-DownloadTaskFlowTest"><code>DownloadTaskFlowTest</code></a></td><td><span class="tag ok">新增</span> 覆盖 Kotlin 扩展 <code>progressFlow()</code>：能发出进度且仍把回调转发给原 Listener、任务结束后流完成并恢复原 Listener；取消收集协程时恢复原 Listener；两个收集者同时收到进度而原 Listener 只回调一次；任务不在等待/运行中时流立即结束、不发任何值。</td></tr>
+<tr><td>核心库中断言"终于会执行"的测试：<br>
+<a href="#c-DownloadDispatcherTest"><code>DownloadDispatcherTest.setMaxParallelRunningCount</code></a><br>
+<a href="#c-DownloadTaskTest"><code>DownloadTaskTest.constructor_path</code></a><br>
+<a href="#c-DownloadStrategyTest"><code>DownloadStrategyTest.inspectNetworkOnWifi</code></a><br>
+<a href="#c-DownloadStrategyTest"><code>DownloadStrategyTest.inspectNetworkAvailable_withPermission</code></a><br>
+<a href="#c-UtilTest"><code>UtilTest.inspectUserHeader</code></a><br>
+<a href="#c-ConnectTrialTest"><code>ConnectTrialTest.getResponseFilename</code></a><br>
+<a href="#c-RetryInterceptorTest"><code>RetryInterceptorTest</code></a> 的 <code>interceptConnect_interrupt</code> / <code>interceptConnect_userCanceled</code> / <code>interceptConnect_failedReleaseConnection</code> / <code>interceptFetch_failedRelease</code></td>
+<td><span class="tag warn">行为变化</span> Java 版用 JUnit 的 <code>ExpectedException</code> 规则：一旦预期的异常抛出，测试方法就结束了，写在它后面的断言和 <code>verify</code> 其实从来没跑过。改写成 Kotlin 时换成了 <code>assertThrows</code>，这些后续检查现在会真正执行（必要时拆成独立断言）。其中 <code>DownloadDispatcherTest.setMaxParallelRunningCount</code> 原来还 stub 错了 getter（应为 <code>getDownloadDispatcher</code>），已一并修正；<code>RetryInterceptorTest.interceptFetch_failedRelease</code> 里那条从没执行过、且与 <code>interceptFetch</code> 无关的 <code>catchBlockConnectException</code> 校验被删除。</td></tr>
+</table>
+<div class="note info">统计口径：用 <code>grep -rn "@Test" --include=*.kt &lt;module&gt;/src/test</code> 统计，核心库和 filedownloader 各有一处 <code>@Test</code> 出现在注释里（<code>UtilTest.resetBlockIfDirty</code> 本身没有 <code>@Test</code> 注解，不会执行；<code>FileDownloadQueueSetTest</code> 中原有的 <code>start</code> 测试被整体注释掉），扣除后共 <b>657</b> 个测试方法，本页全部列出。</div>
+</main>
+</div>
+<script>
+(function () {
+  var q = document.getElementById('q');
+  var hits = document.createElement('p'); hits.id = 'hits';
+  var h1 = document.querySelector('main h1'); h1.parentNode.insertBefore(hits, h1.nextSibling);
+  var cards = Array.prototype.slice.call(document.querySelectorAll('details.tc'));
+  var navLinks = {};
+  Array.prototype.forEach.call(document.querySelectorAll('nav a.sub[data-cls]'), function (a) { navLinks[a.getAttribute('data-cls')] = a; });
+  var initialOpen = cards.map(function (c) { return c.open; });
+  function apply() {
+    var v = q.value.trim().toLowerCase();
+    var total = 0, classes = 0;
+    cards.forEach(function (card, i) {
+      var cls = card.getAttribute('data-cls');
+      var head = card.querySelector('summary').textContent + ' ' + card.querySelector('.meta').textContent + ' ' + card.querySelector('.purpose').textContent;
+      var headHit = v && head.toLowerCase().indexOf(v) >= 0;
+      var n = 0;
+      Array.prototype.forEach.call(card.querySelectorAll('tr'), function (tr, j) {
+        if (j === 0) return;
+        var hit = !v || headHit || tr.textContent.toLowerCase().indexOf(v) >= 0;
+        tr.classList.toggle('hidden', !hit);
+        if (hit) n++;
+      });
+      var show = !v || n > 0;
+      card.classList.toggle('hidden', !show);
+      if (navLinks[cls]) navLinks[cls].classList.toggle('hidden', !show);
+      card.open = v ? show : initialOpen[i];
+      if (show && v) { total += n; classes++; }
+    });
+    hits.textContent = v ? ('匹配 ' + total + ' 个测试，分布在 ' + classes + ' 个测试类') : '';
+  }
+  q.addEventListener('input', apply);
+  window.addEventListener('hashchange', function () {
+    var el = document.getElementById(location.hash.slice(1));
+    if (el && el.tagName === 'DETAILS') el.open = true;
+  });
+  if (location.hash) { var el = document.getElementById(location.hash.slice(1)); if (el && el.tagName === 'DETAILS') el.open = true; }
+})();
+</script>
+</body>
+</html>

@@ -108,7 +108,7 @@ fun createListener4(
     override fun connectStart(
         task: DownloadTask,
         blockIndex: Int,
-        requestHeaderFields: MutableMap<String, MutableList<String>>
+        requestHeaderFields: Map<String, List<String>>
     ) {
         onConnectStart?.invoke(task, blockIndex, requestHeaderFields)
     }
@@ -117,7 +117,7 @@ fun createListener4(
         task: DownloadTask,
         blockIndex: Int,
         responseCode: Int,
-        responseHeaderFields: MutableMap<String, MutableList<String>>
+        responseHeaderFields: Map<String, List<String>>
     ) {
         onConnectEnd?.invoke(task, blockIndex, responseCode, responseHeaderFields)
     }

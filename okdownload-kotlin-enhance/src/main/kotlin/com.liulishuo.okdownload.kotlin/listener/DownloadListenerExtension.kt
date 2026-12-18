@@ -126,7 +126,7 @@ fun createListener(
 
         override fun connectTrialStart(
             task: DownloadTask,
-            requestHeaderFields: MutableMap<String, MutableList<String>>
+            requestHeaderFields: Map<String, List<String>>
         ) {
             onConnectTrialStart?.invoke(task, requestHeaderFields)
         }
@@ -134,7 +134,7 @@ fun createListener(
         override fun connectTrialEnd(
             task: DownloadTask,
             responseCode: Int,
-            responseHeaderFields: MutableMap<String, MutableList<String>>
+            responseHeaderFields: Map<String, List<String>>
         ) {
             onConnectTrialEnd?.invoke(task, responseCode, responseHeaderFields)
         }
@@ -154,7 +154,7 @@ fun createListener(
         override fun connectStart(
             task: DownloadTask,
             blockIndex: Int,
-            requestHeaderFields: MutableMap<String, MutableList<String>>
+            requestHeaderFields: Map<String, List<String>>
         ) {
             onConnectStart?.invoke(task, blockIndex, requestHeaderFields)
         }
@@ -163,7 +163,7 @@ fun createListener(
             task: DownloadTask,
             blockIndex: Int,
             responseCode: Int,
-            responseHeaderFields: MutableMap<String, MutableList<String>>
+            responseHeaderFields: Map<String, List<String>>
         ) {
             onConnectEnd?.invoke(task, blockIndex, responseCode, responseHeaderFields)
         }

@@ -33,10 +33,10 @@ dependencies {
     implementation(project(":okhttp"))
     implementation(libs.okhttp)
     implementation(libs.androidx.annotation)
-    compileOnly(libs.findbugs.annotations)
 
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)
+    testImplementation(libs.mockito.kotlin)
     testImplementation(libs.assertj.core)
     testImplementation(libs.robolectric)
 }

@@ -1,0 +1,606 @@
+/*
+ * Copyright (c) 2017 LingoChamp Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.liulishuo.okdownload.core.file
+
+import android.net.Uri
+import android.os.StatFs
+import android.os.SystemClock
+import android.util.SparseArray
+import androidx.annotation.VisibleForTesting
+import com.liulishuo.okdownload.DownloadTask
+import com.liulishuo.okdownload.OkDownload
+import com.liulishuo.okdownload.core.Util
+import com.liulishuo.okdownload.core.breakpoint.BreakpointInfo
+import com.liulishuo.okdownload.core.breakpoint.DownloadStore
+import com.liulishuo.okdownload.core.cause.EndCause
+import com.liulishuo.okdownload.core.exception.PreAllocateException
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Future
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.LockSupport
+
+class MultiPointOutputStream internal constructor(
+    private val task: DownloadTask,
+    private val info: BreakpointInfo,
+    private val store: DownloadStore,
+    syncRunnable: Runnable?
+) {
+    @VisibleForTesting
+    val outputStreamMap = SparseArray<DownloadOutputStream>()
+
+    @VisibleForTesting
+    val noSyncLengthMap = SparseArray<AtomicLong>()
+
+    @VisibleForTesting
+    val allNoSyncLength = AtomicLong()
+
+    @VisibleForTesting
+    val lastSyncTimestamp = AtomicLong()
+
+    @VisibleForTesting
+    var isCanceled = false
+
+    private val flushBufferSize: Int = task.flushBufferSize
+    private val syncBufferSize: Int = task.syncBufferSize
+    private val syncBufferIntervalMills: Int = task.syncBufferIntervalMills
+    private val supportSeek: Boolean = OkDownload.with().outputStreamFactory.supportSeek()
+    private val isPreAllocateLength: Boolean =
+        OkDownload.with().processFileStrategy.isPreAllocateLength(task)
+
+    @VisibleForTesting
+    @Volatile
+    var syncFuture: Future<*>? = null
+
+    @VisibleForTesting
+    @Volatile
+    var runSyncThread: Thread? = null
+
+    @VisibleForTesting
+    val parkedRunBlockThreadMap = SparseArray<Thread>()
+
+    private val syncRunnable: Runnable = syncRunnable ?: Runnable { runSyncDelayException() }
+    private var path: String? = null
+
+    @VisibleForTesting
+    var syncException: IOException? = null
+
+    @VisibleForTesting
+    var noMoreStreamList: ArrayList<Int> = ArrayList()
+
+    var requireStreamBlocks: List<Int>? = null
+
+    init {
+        val file = task.file
+        if (file != null) path = file.absolutePath
+    }
+
+    constructor(
+        task: DownloadTask,
+        info: BreakpointInfo,
+        store: DownloadStore
+    ) : this(task, info, store, null)
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun write(blockIndex: Int, bytes: ByteArray, length: Int) {
+        // if this task has been canceled, there is no need to write because of the output stream
+        // has been closed and there is no need to create a new output stream if this is a first
+        // write of this task block
+        if (isCanceled) return
+
+        outputStream(blockIndex).write(bytes, 0, length)
+
+        // because we add the length value after flush and sync,
+        // so the length only possible less than or equal to the real persist length.
+        allNoSyncLength.addAndGet(length.toLong())
+        noSyncLengthMap.get(blockIndex).addAndGet(length.toLong())
+
+        inspectAndPersist()
+    }
+
+    fun cancelAsync() {
+        FILE_IO_EXECUTOR.execute { cancel() }
+    }
+
+    @Synchronized
+    fun cancel() {
+        val requireStreamBlocks = requireStreamBlocks ?: return
+        if (isCanceled) return
+        isCanceled = true
+        // must ensure sync thread is finished, then can invoke 'ensureSync(true, -1)'
+        // in try block, otherwise, try block will be blocked in 'ensureSync(true, -1)' and
+        // codes in finally block will not be invoked
+        noMoreStreamList.addAll(requireStreamBlocks)
+        try {
+            if (allNoSyncLength.get() <= 0) return
+            val syncFuture = syncFuture
+            if (syncFuture != null && !syncFuture.isDone) {
+                inspectValidPath()
+                OkDownload.with().processFileStrategy.fileLock.increaseLock(path)
+                try {
+                    ensureSync(true, -1)
+                } finally {
+                    OkDownload.with().processFileStrategy.fileLock.decreaseLock(path)
+                }
+            }
+        } finally {
+            // close all output stream.
+            for (blockIndex in requireStreamBlocks) {
+                try {
+                    close(blockIndex)
+                } catch (e: IOException) {
+                    // just ignored and print log.
+                    Util.d(
+                        TAG, "OutputStream close failed task[" + task.id +
+                            "] block[" + blockIndex + "]" + e
+                    )
+                }
+            }
+
+            store.onTaskEnd(task.id, EndCause.CANCELED, null)
+        }
+    }
+
+    @VisibleForTesting
+    val doneState = StreamsState()
+
+    @Throws(IOException::class)
+    fun done(blockIndex: Int) {
+        noMoreStreamList.add(blockIndex)
+
+        try {
+            syncException?.let { throw it }
+
+            val syncFuture = syncFuture
+            if (syncFuture != null && !syncFuture.isDone) {
+                val noSyncLength = noSyncLengthMap.get(blockIndex)
+                if (noSyncLength != null && noSyncLength.get() > 0) {
+                    inspectStreamState(doneState)
+                    val isNoMoreStream = doneState.isNoMoreStream
+
+                    // ensure this block is synced.
+                    ensureSync(isNoMoreStream, blockIndex)
+                }
+            } else {
+                if (syncFuture == null) {
+                    Util.d(
+                        TAG, "OutputStream done but no need to ensure sync, because the " +
+                            "sync job not run yet. task[" + task.id +
+                            "] block[" + blockIndex + "]"
+                    )
+                } else {
+                    Util.d(
+                        TAG, "OutputStream done but no need to ensure sync, because the " +
+                            "syncFuture.isDone[" + syncFuture.isDone + "] task[" + task.id +
+                            "] block[" + blockIndex + "]"
+                    )
+                }
+            }
+        } finally {
+            close(blockIndex)
+        }
+    }
+
+    @VisibleForTesting
+    fun ensureSync(isNoMoreStream: Boolean, blockIndex: Int) {
+        // sync job not run yet.
+        val syncFuture = syncFuture
+        if (syncFuture == null || syncFuture.isDone) return
+
+        if (!isNoMoreStream) {
+            parkedRunBlockThreadMap.put(blockIndex, Thread.currentThread())
+        }
+
+        if (runSyncThread != null) {
+            unparkThread(runSyncThread)
+        } else {
+            // wait for runSyncThread is valid.
+            while (true) {
+                if (isRunSyncThreadValid()) {
+                    unparkThread(runSyncThread)
+                    break
+                } else {
+                    parkThread(25)
+                }
+            }
+        }
+
+        if (isNoMoreStream) {
+            unparkThread(runSyncThread)
+            try {
+                syncFuture.get()
+            } catch (ignored: InterruptedException) {
+            } catch (ignored: ExecutionException) {
+            }
+        } else {
+            parkThread()
+        }
+    }
+
+    // convenient for test
+    @VisibleForTesting
+    fun isRunSyncThreadValid(): Boolean = runSyncThread != null
+
+    @Throws(IOException::class)
+    fun inspectComplete(blockIndex: Int) {
+        val blockInfo = info.getBlock(blockIndex)
+        if (!Util.isCorrectFull(blockInfo.currentOffset, blockInfo.contentLength)) {
+            throw IOException(
+                "The current offset on block-info isn't update correct, " +
+                    blockInfo.currentOffset + " != " + blockInfo.contentLength +
+                    " on " + blockIndex
+            )
+        }
+    }
+
+    @VisibleForTesting
+    @Throws(IOException::class)
+    fun inspectAndPersist() {
+        syncException?.let { throw it }
+        if (syncFuture == null) {
+            synchronized(syncRunnable) {
+                if (syncFuture == null) {
+                    syncFuture = executeSyncRunnableAsync()
+                }
+            }
+        }
+    }
+
+    @VisibleForTesting
+    @Synchronized
+    @Throws(IOException::class)
+    fun close(blockIndex: Int) {
+        val outputStream = outputStreamMap.get(blockIndex)
+        if (outputStream != null) {
+            outputStream.close()
+            outputStreamMap.remove(blockIndex)
+            Util.d(TAG, "OutputStream close task[" + task.id + "] block[" + blockIndex + "]")
+        }
+    }
+
+    // convenient for test
+    @VisibleForTesting
+    fun parkThread(milliseconds: Long) {
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(milliseconds))
+    }
+
+    @VisibleForTesting
+    fun parkThread() {
+        LockSupport.park()
+    }
+
+    // convenient for test
+    @VisibleForTesting
+    fun unparkThread(thread: Thread?) {
+        LockSupport.unpark(thread)
+    }
+
+    // convenient for test
+    @VisibleForTesting
+    fun executeSyncRunnableAsync(): Future<*> = FILE_IO_EXECUTOR.submit(syncRunnable)
+
+    @VisibleForTesting
+    fun inspectStreamState(state: StreamsState) {
+        state.newNoMoreStreamBlockList.clear()
+
+        @Suppress("UNCHECKED_CAST")
+        val clonedList = noMoreStreamList.clone() as List<Int>
+        val uniqueBlockList: Set<Int> = HashSet(clonedList)
+        val noMoreStreamBlockCount = uniqueBlockList.size
+        val requireStreamBlocks = requireStreamBlocks!!
+        if (noMoreStreamBlockCount != requireStreamBlocks.size) {
+            Util.d(
+                TAG, "task[" + task.id + "] current need fetching block count " +
+                    requireStreamBlocks.size + " is not equal to no more stream block count " +
+                    noMoreStreamBlockCount
+            )
+            state.isNoMoreStream = false
+        } else {
+            Util.d(
+                TAG, "task[" + task.id + "] current need fetching block count " +
+                    requireStreamBlocks.size + " is equal to no more stream block count " +
+                    noMoreStreamBlockCount
+            )
+            state.isNoMoreStream = true
+        }
+
+        val streamMap = outputStreamMap.clone()
+        val size = streamMap.size()
+        for (i in 0 until size) {
+            val blockIndex = streamMap.keyAt(i)
+            if (noMoreStreamList.contains(blockIndex) &&
+                !state.noMoreStreamBlockList.contains(blockIndex)
+            ) {
+                // blockIndex indicate this block is no more stream.
+                // and this is new one
+                state.noMoreStreamBlockList.add(blockIndex)
+                state.newNoMoreStreamBlockList.add(blockIndex)
+            }
+        }
+    }
+
+    fun catchBlockConnectException(blockIndex: Int) {
+        noMoreStreamList.add(blockIndex)
+    }
+
+    @VisibleForTesting
+    class StreamsState {
+        var isNoMoreStream = false
+
+        var noMoreStreamBlockList: MutableList<Int> = ArrayList()
+
+        // the new no more stream block list to last inspect.
+        var newNoMoreStreamBlockList: MutableList<Int> = ArrayList()
+
+        val isStreamsEndOrChanged: Boolean
+            get() = isNoMoreStream || newNoMoreStreamBlockList.size > 0
+    }
+
+    @VisibleForTesting
+    var state = StreamsState()
+
+    @VisibleForTesting
+    fun runSyncDelayException() {
+        try {
+            runSync()
+        } catch (e: IOException) {
+            syncException = e
+            Util.w(
+                TAG, "Sync to breakpoint-store for task[" + task.id + "] " +
+                    "failed with cause: " + e
+            )
+        }
+    }
+
+    @VisibleForTesting
+    @Throws(IOException::class)
+    fun runSync() {
+        Util.d(
+            TAG, "OutputStream start flush looper task[" + task.id + "] with " +
+                "syncBufferIntervalMills[" + syncBufferIntervalMills + "] " + "syncBufferSize[" +
+                syncBufferSize + "]"
+        )
+        runSyncThread = Thread.currentThread()
+
+        var nextParkMills = syncBufferIntervalMills.toLong()
+
+        flushProcess()
+
+        while (true) {
+            parkThread(nextParkMills)
+
+            inspectStreamState(state)
+
+            // if is no more stream, we will flush all data and quit.
+            if (state.isStreamsEndOrChanged) {
+                Util.d(
+                    TAG, "runSync state change isNoMoreStream[" + state.isNoMoreStream + "]" +
+                        " newNoMoreStreamBlockList[" + state.newNoMoreStreamBlockList + "]"
+                )
+                if (allNoSyncLength.get() > 0) {
+                    flushProcess()
+                }
+
+                for (blockIndex in state.newNoMoreStreamBlockList) {
+                    val parkedThread = parkedRunBlockThreadMap.get(blockIndex)
+                    parkedRunBlockThreadMap.remove(blockIndex)
+                    if (parkedThread != null) unparkThread(parkedThread)
+                }
+
+                if (state.isNoMoreStream) {
+                    val size = parkedRunBlockThreadMap.size()
+                    for (i in 0 until size) {
+                        val parkedThread = parkedRunBlockThreadMap.valueAt(i)
+                        if (parkedThread != null) unparkThread(parkedThread)
+                    }
+                    parkedRunBlockThreadMap.clear()
+                    break
+                } else {
+                    continue
+                }
+            }
+
+            if (isNoNeedFlushForLength()) {
+                nextParkMills = syncBufferIntervalMills.toLong()
+                continue
+            }
+
+            nextParkMills = getNextParkMillisecond()
+            if (nextParkMills > 0) {
+                continue
+            }
+
+            flushProcess()
+            nextParkMills = syncBufferIntervalMills.toLong()
+        }
+
+        Util.d(TAG, "OutputStream stop flush looper task[" + task.id + "]")
+    }
+
+    // convenient for test.
+    @VisibleForTesting
+    fun isNoNeedFlushForLength(): Boolean = allNoSyncLength.get() < syncBufferSize
+
+    // convenient for test.
+    @VisibleForTesting
+    fun getNextParkMillisecond(): Long {
+        val farToLastSyncMills = now() - lastSyncTimestamp.get()
+        return syncBufferIntervalMills - farToLastSyncMills
+    }
+
+    // convenient for test.
+    @VisibleForTesting
+    fun now(): Long = SystemClock.uptimeMillis()
+
+    @VisibleForTesting
+    @Throws(IOException::class)
+    fun flushProcess() {
+        var success: Boolean
+        val size: Int
+        synchronized(noSyncLengthMap) {
+            // make sure the length of noSyncLengthMap is equal to outputStreamMap
+            size = noSyncLengthMap.size()
+        }
+
+        val increaseLengthMap = SparseArray<Long>(size)
+
+        try {
+            for (i in 0 until size) {
+                val blockIndex = outputStreamMap.keyAt(i)
+                // because we get no sync length value before flush and sync,
+                // so the length only possible less than or equal to the real persist
+                // length.
+                val noSyncLength = noSyncLengthMap.get(blockIndex).get()
+                if (noSyncLength > 0) {
+                    increaseLengthMap.put(blockIndex, noSyncLength)
+                    val outputStream = outputStreamMap.get(blockIndex)
+                    outputStream.flushAndSync()
+                }
+            }
+            success = true
+        } catch (ex: IOException) {
+            Util.w(TAG, "OutputStream flush and sync data to filesystem failed $ex")
+            success = false
+        }
+
+        if (success) {
+            val increaseLengthSize = increaseLengthMap.size()
+            var allIncreaseLength = 0L
+            for (i in 0 until increaseLengthSize) {
+                val blockIndex = increaseLengthMap.keyAt(i)
+                val noSyncLength = increaseLengthMap.valueAt(i)
+                store.onSyncToFilesystemSuccess(info, blockIndex, noSyncLength)
+                allIncreaseLength += noSyncLength
+                noSyncLengthMap.get(blockIndex).addAndGet(-noSyncLength)
+                Util.d(
+                    TAG, "OutputStream sync success (" + task.id + ") " +
+                        "block(" + blockIndex + ") " + " syncLength(" + noSyncLength + ")" +
+                        " currentOffset(" + info.getBlock(blockIndex).currentOffset +
+                        ")"
+                )
+            }
+            allNoSyncLength.addAndGet(-allIncreaseLength)
+            lastSyncTimestamp.set(SystemClock.uptimeMillis())
+        }
+    }
+
+    @Volatile
+    private var firstOutputStream = true
+
+    @VisibleForTesting
+    @Synchronized
+    @Throws(IOException::class)
+    fun outputStream(blockIndex: Int): DownloadOutputStream {
+        var outputStream = outputStreamMap.get(blockIndex)
+
+        if (outputStream == null) {
+            val uri: Uri
+            val isFileScheme = Util.isUriFileScheme(task.uri)
+            if (isFileScheme) {
+                val file = task.file ?: throw FileNotFoundException("Filename is not ready!")
+
+                val parentFile = task.parentFile
+                if (!parentFile.exists() && !parentFile.mkdirs()) {
+                    throw IOException("Create parent folder failed!")
+                }
+
+                if (file.createNewFile()) {
+                    Util.d(TAG, "Create new file: " + file.name)
+                }
+
+                uri = Uri.fromFile(file)
+            } else {
+                uri = task.uri
+            }
+
+            outputStream = OkDownload.with().outputStreamFactory.create(
+                OkDownload.with().context,
+                uri,
+                flushBufferSize
+            )
+            if (supportSeek) {
+                val seekPoint = info.getBlock(blockIndex).rangeLeft
+                if (seekPoint > 0) {
+                    // seek to target point
+                    outputStream.seek(seekPoint)
+                    Util.d(
+                        TAG, "Create output stream write from (" + task.id +
+                            ") block(" + blockIndex + ") " + seekPoint
+                    )
+                }
+            }
+
+            if (firstOutputStream) {
+                store.markFileDirty(task.id)
+            }
+
+            if (!info.isChunked && firstOutputStream && isPreAllocateLength) {
+                // pre allocate length
+                val totalLength = info.totalLength
+                if (isFileScheme) {
+                    val file = task.file!!
+                    val requireSpace = totalLength - file.length()
+                    if (requireSpace > 0) {
+                        inspectFreeSpace(StatFs(file.absolutePath), requireSpace)
+                        outputStream.setLength(totalLength)
+                    }
+                } else {
+                    outputStream.setLength(totalLength)
+                }
+            }
+
+            synchronized(noSyncLengthMap) {
+                // make sure the length of noSyncLengthMap is equal to outputStreamMap
+                outputStreamMap.put(blockIndex, outputStream)
+                noSyncLengthMap.put(blockIndex, AtomicLong())
+            }
+
+            firstOutputStream = false
+        }
+
+        return outputStream
+    }
+
+    @VisibleForTesting
+    @Throws(PreAllocateException::class)
+    fun inspectFreeSpace(statFs: StatFs, requireSpace: Long) {
+        val freeSpace = Util.getFreeSpaceBytes(statFs)
+        if (freeSpace < requireSpace) {
+            throw PreAllocateException(requireSpace, freeSpace)
+        }
+    }
+
+    private fun inspectValidPath() {
+        if (path == null && task.file != null) path = task.file!!.absolutePath
+    }
+
+    private companion object {
+        private const val TAG = "MultiPointOutputStream"
+        private val FILE_IO_EXECUTOR: ExecutorService = ThreadPoolExecutor(
+            0,
+            Int.MAX_VALUE,
+            60, TimeUnit.SECONDS, SynchronousQueue(),
+            Util.threadFactory("OkDownload file io", false)
+        )
+    }
+}
