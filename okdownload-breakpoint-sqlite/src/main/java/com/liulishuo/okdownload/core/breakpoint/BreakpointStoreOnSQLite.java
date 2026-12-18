@@ -81,7 +81,7 @@ public class BreakpointStoreOnSQLite implements DownloadStore {
     public void onTaskEnd(int id, @NonNull EndCause cause, @Nullable Exception exception) {
         onCache.onTaskEnd(id, cause, exception);
         if (cause == EndCause.COMPLETED) {
-            helper.removeInfo(id);
+            removeInfoQuietly(id);
         }
     }
 
@@ -89,7 +89,11 @@ public class BreakpointStoreOnSQLite implements DownloadStore {
         return null;
     }
 
-    @Override public boolean markFileDirty(int id) {
+    /**
+     * @throws com.liulishuo.okdownload.core.exception.SQLiteException if the dirty mark can't be
+     * persisted; it's thrown on the download chain where an {@link IOException} fails the task.
+     */
+    @Override public boolean markFileDirty(int id) throws IOException {
         if (onCache.markFileDirty(id)) {
             helper.markFileDirty(id);
             return true;
@@ -100,7 +104,13 @@ public class BreakpointStoreOnSQLite implements DownloadStore {
 
     @Override public boolean markFileClear(int id) {
         if (onCache.markFileClear(id)) {
-            helper.markFileClear(id);
+            // best effort: called once the task has completed, nobody up the stack handles an
+            // IOException here. A stale dirty mark only makes the next run download again.
+            try {
+                helper.markFileClear(id);
+            } catch (IOException e) {
+                Util.w(TAG, "mark file clear " + id + " to database failed: " + e);
+            }
             return true;
         }
 
@@ -109,7 +119,17 @@ public class BreakpointStoreOnSQLite implements DownloadStore {
 
     @Override public void remove(int id) {
         onCache.remove(id);
-        helper.removeInfo(id);
+        removeInfoQuietly(id);
+    }
+
+    // Cleanup paths (task end, remove) aren't allowed to throw IOException, so a database failure
+    // is only logged; the stale row is overwritten by the next insert of the same id.
+    private void removeInfoQuietly(int id) {
+        try {
+            helper.removeInfo(id);
+        } catch (IOException e) {
+            Util.w(TAG, "remove info " + id + " from database failed: " + e);
+        }
     }
 
     @Override public int findOrCreateId(@NonNull DownloadTask task) {

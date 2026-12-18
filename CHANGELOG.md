@@ -23,6 +23,19 @@ _2026-12-18_
 - sqlite 中 `syncCacheToDB(id)` 的删除 + 插入操作现在在同一个事务中执行。
 - 旧版数据库从版本 1 升级到 3 时遗漏了响应文件名表，现在由 Room 迁移负责创建。
 - 迁移过程中会丢弃孤立的和重复的分块记录。
+- 修复原项目 issue 中仍然存在的问题，主要包括：
+  - chunked 资源下载失败（#339 #345 #396 #482）；
+  - 非 IO 异常被吞掉、误报完成或任务卡住（#238 #340 #216 #204 #290 #415）；
+  - 服务器不支持续传时任务永远失败，现在改为从头下载，新增 `ResumeFailedCause.RESPONSE_RANGE_NOT_SUPPORTED`（#287 #175 #259 #422）；
+  - 断点没存进数据库（#408 #395 #499）；
+  - `setRemitToDBDelayMillis` 必抛异常（#500）；
+  - 并发崩溃和死锁（PR #493，#435 #374 #350 #143）；
+  - 文件句柄泄漏、进程被杀后断点与文件不一致（#349 #82）；
+  - 取消后仍回调进度（#125）；新下载因 ETag 变化而失败（#258）；`StatusUtil` 不支持 content://（#90）；`DownloadUrlConnection.release` 抛出异常（#474，PR #455）；
+  - `FileDownloadMonitor.getMonitor()` 未设置监控时改为返回 `null`，不再抛 NPE（#468）；
+  - filedownloader 多次重定向无法跳转到最终地址；`Listener1Assist.connectEnd` 因 `Boolean` 自动拆箱抛出 NPE。
+
+  另外，`DownloadStore.markFileDirty` 现在声明 `throws IOException`，数据库写入失败时任务以错误结束。
 
 ### 1.0.7
 

@@ -61,6 +61,8 @@ public class BlockInfo {
     }
 
     public long getRangeRight() {
+        // upstream #339 #345: a chunked block has no right bound.
+        if (contentLength == CHUNKED_CONTENT_LENGTH) return CHUNKED_CONTENT_LENGTH;
         return startOffset + contentLength - 1;
     }
 

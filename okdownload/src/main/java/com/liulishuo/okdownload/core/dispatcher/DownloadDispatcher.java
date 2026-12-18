@@ -188,9 +188,12 @@ public class DownloadDispatcher {
         skipProceedCallCount.incrementAndGet();
         // assemble tasks
         List<DownloadTask> taskList = new ArrayList<>();
-        for (DownloadCall call : readyAsyncCalls) taskList.add(call.task);
-        for (DownloadCall call : runningAsyncCalls) taskList.add(call.task);
-        for (DownloadCall call : runningSyncCalls) taskList.add(call.task);
+        // upstream #435: the call lists are mutated under the dispatcher lock elsewhere.
+        synchronized (this) {
+            for (DownloadCall call : readyAsyncCalls) taskList.add(call.task);
+            for (DownloadCall call : runningAsyncCalls) taskList.add(call.task);
+            for (DownloadCall call : runningSyncCalls) taskList.add(call.task);
+        }
 
         if (!taskList.isEmpty()) {
             DownloadTask[] tasks = new DownloadTask[taskList.size()];
@@ -534,6 +537,10 @@ public class DownloadDispatcher {
         }
 
         maxParallelRunningCount = Math.max(1, maxParallelRunningCount);
-        dispatcher.maxParallelRunningCount = maxParallelRunningCount;
+        synchronized (dispatcher) {
+            dispatcher.maxParallelRunningCount = maxParallelRunningCount;
+            // start queued calls right away if the limit was raised.
+            dispatcher.processCalls();
+        }
     }
 }

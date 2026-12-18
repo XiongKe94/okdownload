@@ -278,9 +278,19 @@ public class DownloadCall extends NamedRunnable implements Comparable<DownloadCa
             finishing = true;
         }
 
-        store.onTaskEnd(task.getId(), cause, realCause);
+        // upstream #216 #204: a store failure here runs on the pool thread and would crash the
+        // app, and would also skip the taskEnd callback below.
+        try {
+            store.onTaskEnd(task.getId(), cause, realCause);
+        } catch (Exception e) {
+            Util.w(TAG, "store.onTaskEnd failed for task[" + task.getId() + "]: " + e);
+        }
         if (cause == EndCause.COMPLETED) {
-            store.markFileClear(task.getId());
+            try {
+                store.markFileClear(task.getId());
+            } catch (Exception e) {
+                Util.w(TAG, "store.markFileClear failed for task[" + task.getId() + "]: " + e);
+            }
             OkDownload.with().processFileStrategy()
                     .completeProcessStream(cache.getOutputStream(), task);
         }
@@ -348,7 +358,17 @@ public class DownloadCall extends NamedRunnable implements Comparable<DownloadCa
                 if (!future.isDone()) {
                     try {
                         future.get();
-                    } catch (CancellationException | ExecutionException ignore) { }
+                    } catch (CancellationException ignore) {
+                    } catch (ExecutionException e) {
+                        // DownloadChain handles IOException/RuntimeException itself, so this is
+                        // an Error thrown on the block thread: don't let it end as COMPLETED.
+                        final Throwable cause = e.getCause() != null ? e.getCause() : e;
+                        final DownloadCache cache = this.cache;
+                        if (cache != null) {
+                            cache.catchException(cause instanceof IOException
+                                    ? (IOException) cause : new IOException(cause));
+                        }
+                    }
                 }
             }
         } catch (Throwable t) {

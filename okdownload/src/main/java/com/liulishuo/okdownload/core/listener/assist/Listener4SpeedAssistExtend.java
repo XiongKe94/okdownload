@@ -52,13 +52,16 @@ public class Listener4SpeedAssistExtend implements Listener4Assist.AssistExtend,
                                                    @NonNull Listener4Assist.Listener4Model model) {
         final Listener4SpeedModel speedModel = (Listener4SpeedModel) model;
 
-        speedModel.blockSpeeds.get(blockIndex).downloading(increaseBytes);
-        speedModel.taskSpeed.downloading(increaseBytes);
+        // upstream #350: null-safe, the model may have been recovered without info.
+        final SpeedCalculator blockSpeed = speedModel.getBlockSpeed(blockIndex);
+        final SpeedCalculator taskSpeed = speedModel.getOrCreateTaskSpeed();
+        blockSpeed.downloading(increaseBytes);
+        taskSpeed.downloading(increaseBytes);
 
         if (callback != null) {
-            callback.progressBlock(task, blockIndex, model.blockCurrentOffsetMap.get(blockIndex),
-                    speedModel.getBlockSpeed(blockIndex));
-            callback.progress(task, model.currentOffset, speedModel.taskSpeed);
+            callback.progressBlock(task, blockIndex, model.getBlockCurrentOffset(blockIndex),
+                    blockSpeed);
+            callback.progress(task, model.currentOffset, taskSpeed);
         }
 
         return true;
@@ -68,11 +71,11 @@ public class Listener4SpeedAssistExtend implements Listener4Assist.AssistExtend,
                                               Listener4Assist.Listener4Model model) {
         final Listener4SpeedModel speedModel = (Listener4SpeedModel) model;
 
-        speedModel.blockSpeeds.get(blockIndex).endTask();
+        final SpeedCalculator blockSpeed = speedModel.getBlockSpeed(blockIndex);
+        blockSpeed.endTask();
 
         if (callback != null) {
-            callback.blockEnd(task, blockIndex, model.info.getBlock(blockIndex),
-                    speedModel.getBlockSpeed(blockIndex));
+            callback.blockEnd(task, blockIndex, model.info.getBlock(blockIndex), blockSpeed);
         }
 
         return true;
@@ -109,8 +112,20 @@ public class Listener4SpeedAssistExtend implements Listener4Assist.AssistExtend,
             return taskSpeed;
         }
 
+        /** Get the speed calculator of the block, creating it if it doesn't exist yet. */
         public SpeedCalculator getBlockSpeed(int blockIndex) {
-            return blockSpeeds.get(blockIndex);
+            if (blockSpeeds == null) blockSpeeds = new SparseArray<>();
+            SpeedCalculator blockSpeed = blockSpeeds.get(blockIndex);
+            if (blockSpeed == null) {
+                blockSpeed = new SpeedCalculator();
+                blockSpeeds.put(blockIndex, blockSpeed);
+            }
+            return blockSpeed;
+        }
+
+        SpeedCalculator getOrCreateTaskSpeed() {
+            if (taskSpeed == null) taskSpeed = new SpeedCalculator();
+            return taskSpeed;
         }
 
         public Listener4SpeedModel(int id) {

@@ -94,6 +94,13 @@ public class ConnectTrial {
             this.responseCode = connected.getResponseCode();
             this.acceptRange = isAcceptRange(connected);
             this.instanceLength = findInstanceLength(connected);
+            if (instanceLength == CHUNKED_CONTENT_LENGTH
+                    && responseCode == HttpURLConnection.HTTP_OK) {
+                // The server ignored `Range: bytes=0-0` and answered the whole resource, so its
+                // Content-Length is the instance length; no need for the HEAD fallback, which
+                // may be unsupported and otherwise wrongly turn this into a chunked task.
+                this.instanceLength = findInstanceLengthFromFullResponse(connected);
+            }
             this.responseEtag = findEtag(connected);
             this.responseFilename = findFilename(connected);
             Map<String, List<String>> responseHeader = connected.getResponseHeaderFields();
@@ -254,6 +261,19 @@ public class ConnectTrial {
         return CHUNKED_CONTENT_LENGTH;
     }
 
+    // Only for a 200 response without Content-Range: the Content-Length is the full length.
+    private static long findInstanceLengthFromFullResponse(
+            @NonNull DownloadConnection.Connected connected) {
+        final String contentRange = connected.getResponseHeaderField(CONTENT_RANGE);
+        if (contentRange != null && contentRange.length() > 0) return CHUNKED_CONTENT_LENGTH;
+        if (parseTransferEncoding(connected.getResponseHeaderField(TRANSFER_ENCODING))) {
+            return CHUNKED_CONTENT_LENGTH;
+        }
+        final long contentLength = Util.parseContentLength(
+                connected.getResponseHeaderField(CONTENT_LENGTH));
+        return contentLength > 0 ? contentLength : CHUNKED_CONTENT_LENGTH;
+    }
+
     boolean isNeedTrialHeadMethodForInstanceLength(
             long oldInstanceLength, @NonNull DownloadConnection.Connected connected) {
         if (oldInstanceLength != CHUNKED_CONTENT_LENGTH) {
@@ -305,8 +325,16 @@ public class ConnectTrial {
             listener.connectTrialEnd(task, connectedForContentLength.getResponseCode(),
                     connectedForContentLength.getResponseHeaderFields());
 
-            this.instanceLength = Util.parseContentLength(
-                    connectedForContentLength.getResponseHeaderField(CONTENT_LENGTH));
+            final int headResponseCode = connectedForContentLength.getResponseCode();
+            if (headResponseCode >= 200 && headResponseCode < 300) {
+                this.instanceLength = Util.parseContentLength(
+                        connectedForContentLength.getResponseHeaderField(CONTENT_LENGTH));
+            } else {
+                // the Content-Length of an error response (e.g. 405 for HEAD) describes the
+                // error body, not the resource.
+                Util.w(TAG, "task[" + task.getId() + "] HEAD trial responded "
+                        + headResponseCode + ", ignore its Content-Length");
+            }
         } finally {
             connection.release();
         }

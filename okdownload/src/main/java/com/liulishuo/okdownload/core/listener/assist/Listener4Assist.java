@@ -67,8 +67,8 @@ public class Listener4Assist<T extends Listener4Assist.Listener4Model> implement
         final Listener4Model model = modelHandler.getOrRecoverModel(task, task.getInfo());
         if (model == null) return;
 
-        final long blockCurrentOffset = model.blockCurrentOffsetMap
-                .get(blockIndex) + increaseBytes;
+        // upstream #350: the block may be missing from the map (e.g. model recovered without info).
+        final long blockCurrentOffset = model.getBlockCurrentOffset(blockIndex) + increaseBytes;
         model.blockCurrentOffsetMap.put(blockIndex, blockCurrentOffset);
         model.currentOffset += increaseBytes;
 
@@ -97,8 +97,10 @@ public class Listener4Assist<T extends Listener4Assist.Listener4Model> implement
         }
     }
 
-    public synchronized void taskEnd(DownloadTask task, EndCause cause,
-                                     @Nullable Exception realCause) {
+    // Not synchronized on purpose (upstream #374): the dispatcher calls taskEnd while holding its
+    // own lock, so holding this lock while calling user code could deadlock. The model handler is
+    // synchronized internally.
+    public void taskEnd(DownloadTask task, EndCause cause, @Nullable Exception realCause) {
         Listener4Model model = modelHandler.removeOrCreate(task, task.getInfo());
         if (assistExtend != null
                 && assistExtend.dispatchTaskEnd(task, cause, realCause, model)) {
@@ -124,7 +126,7 @@ public class Listener4Assist<T extends Listener4Assist.Listener4Model> implement
         private final int id;
         BreakpointInfo info;
         long currentOffset;
-        SparseArray<Long> blockCurrentOffsetMap;
+        SparseArray<Long> blockCurrentOffsetMap = new SparseArray<>();
 
         public Listener4Model(int id) {
             this.id = id;
@@ -139,7 +141,7 @@ public class Listener4Assist<T extends Listener4Assist.Listener4Model> implement
         }
 
         public long getBlockCurrentOffset(int blockIndex) {
-            return blockCurrentOffsetMap.get(blockIndex);
+            return blockCurrentOffsetMap.get(blockIndex, 0L);
         }
 
         public SparseArray<Long> cloneBlockCurrentOffsetMap() {

@@ -24,8 +24,8 @@ import com.liulishuo.okdownload.core.Util;
 import com.liulishuo.okdownload.core.download.DownloadStrategy;
 
 import java.io.File;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class BreakpointInfo {
     final int id;
@@ -36,6 +36,7 @@ public class BreakpointInfo {
     @Nullable private File targetFile;
     private final DownloadStrategy.FilenameHolder filenameHolder;
 
+    // upstream #350 #143: mutated on the download thread while listeners read it on other threads.
     private final List<BlockInfo> blockInfoList;
     private final boolean taskOnlyProvidedParentPath;
     private boolean chunked;
@@ -45,7 +46,7 @@ public class BreakpointInfo {
         this.id = id;
         this.url = url;
         this.parentFile = parentFile;
-        this.blockInfoList = new ArrayList<>();
+        this.blockInfoList = new CopyOnWriteArrayList<>();
 
         if (Util.isEmpty(filename)) {
             filenameHolder = new DownloadStrategy.FilenameHolder();
@@ -62,7 +63,7 @@ public class BreakpointInfo {
         this.id = id;
         this.url = url;
         this.parentFile = parentFile;
-        this.blockInfoList = new ArrayList<>();
+        this.blockInfoList = new CopyOnWriteArrayList<>();
 
         if (Util.isEmpty(filename)) {
             filenameHolder = new DownloadStrategy.FilenameHolder();

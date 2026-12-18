@@ -161,6 +161,12 @@ public class DownloadChain implements Runnable {
 
     public void flushNoCallbackIncreaseBytes() {
         if (noCallbackIncreaseBytes == 0) return;
+        if (cache.isUserCanceled()) {
+            // upstream #125: taskEnd(CANCELED) may already be dispatched, a progress callback
+            // after it would recreate the listener model.
+            noCallbackIncreaseBytes = 0;
+            return;
+        }
 
         callbackDispatcher.dispatch().fetchProgress(task, blockIndex, noCallbackIncreaseBytes);
         noCallbackIncreaseBytes = 0;
@@ -247,6 +253,18 @@ public class DownloadChain implements Runnable {
             start();
         } catch (IOException ignored) {
             // interrupt.
+        } catch (RuntimeException e) {
+            // upstream #238 #340: an unexpected RuntimeException must end the task as ERROR
+            // instead of being swallowed by the executor and reported as COMPLETED.
+            Util.w(TAG, "block[" + blockIndex + "] of task[" + task.getId()
+                    + "] failed with unexpected " + e);
+            cache.catchException(new IOException(e));
+            // the block may have failed before it got a stream; let the sync thread know it
+            // won't write anymore (same as RetryInterceptor does for IOException).
+            try {
+                getOutputStream().catchBlockConnectException(blockIndex);
+            } catch (RuntimeException ignored) {
+            }
         } finally {
             finished.set(true);
             releaseConnectionAsync();

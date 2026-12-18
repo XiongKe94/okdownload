@@ -46,8 +46,16 @@ public class FileDownloadMonitor {
         monitor = null;
     }
 
+    /**
+     * Get the global monitor, {@code null} if none is set (as in FileDownloader 1.7.7). It used to
+     * throw {@link NullPointerException} in that case, which also raced with
+     * {@link #releaseGlobalMonitor()} between an {@link #isValid()} check and the read
+     * (upstream #468).
+     */
+    @Nullable
     public static IMonitor getMonitor() {
-        return monitor.callbackMonitor;
+        final DownloadMonitorAdapter monitor = FileDownloadMonitor.monitor;
+        return monitor == null ? null : monitor.callbackMonitor;
     }
 
     static DownloadMonitor getDownloadMonitor() {

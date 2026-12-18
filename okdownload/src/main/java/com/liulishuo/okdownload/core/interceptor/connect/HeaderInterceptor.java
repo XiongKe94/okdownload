@@ -64,16 +64,20 @@ public class HeaderInterceptor implements Interceptor.Connect {
         }
 
         String range = "bytes=" + blockInfo.getRangeLeft() + "-";
-        range += blockInfo.getRangeRight();
+        // upstream #339 #345: chunked resource has no known end, send open-ended "bytes=x-".
+        if (!info.isChunked()) {
+            range += blockInfo.getRangeRight();
+        }
 
         connection.addHeader(RANGE, range);
         Util.d(TAG, "AssembleHeaderRange (" + task.getId() + ") block(" + blockIndex + ") "
                 + "downloadFrom(" + blockInfo.getRangeLeft() + ") currentOffset("
                 + blockInfo.getCurrentOffset() + ")");
 
-        // add etag if exist
+        // add etag if exist, only when actually resuming this block (upstream #258): at offset 0
+        // there is nothing to protect, and a changed ETag would wrongly fail a fresh download.
         final String etag = info.getEtag();
-        if (!Util.isEmpty(etag)) {
+        if (!Util.isEmpty(etag) && blockInfo.getCurrentOffset() > 0) {
             connection.addHeader(IF_MATCH, etag);
         }
 

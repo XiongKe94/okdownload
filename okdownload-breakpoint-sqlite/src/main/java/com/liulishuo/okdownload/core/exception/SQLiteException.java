@@ -22,4 +22,8 @@ public class SQLiteException extends IOException {
     public SQLiteException(String message) {
         super(message);
     }
+
+    public SQLiteException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }

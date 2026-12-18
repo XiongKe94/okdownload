@@ -27,6 +27,7 @@ import com.liulishuo.okdownload.core.exception.FileBusyAfterRunException;
 import com.liulishuo.okdownload.core.exception.ServerCanceledException;
 
 import java.io.IOException;
+import java.net.HttpURLConnection;
 
 import static com.liulishuo.okdownload.core.Util.RANGE_NOT_SATISFIABLE;
 
@@ -129,6 +130,7 @@ public class BreakpointRemoteCheck {
 
         //3. check whether server cancelled.
         if (!isTrialSpecialPass(responseCode, instanceLength, resumable)
+                && !isRestartFromBeginningPass(responseCode, resumeFailedCause)
                 && downloadStrategy.isServerCanceled(responseCode, info.getTotalOffset() != 0)) {
             throw new ServerCanceledException(responseCode, info.getTotalOffset());
         }
@@ -143,6 +145,17 @@ public class BreakpointRemoteCheck {
         }
 
         return false;
+    }
+
+    /**
+     * upstream #287 #175 #259 #422: a 200 (Range ignored) or 412 (If-Match failed) trial response
+     * with a breakpoint only means the breakpoint can't be resumed, the resource itself is
+     * available, so let the caller discard the breakpoint and download from the beginning instead
+     * of throwing {@link ServerCanceledException} on every retry.
+     */
+    boolean isRestartFromBeginningPass(int responseCode, @Nullable ResumeFailedCause cause) {
+        return cause != null && (responseCode == HttpURLConnection.HTTP_OK
+                || responseCode == HttpURLConnection.HTTP_PRECON_FAILED);
     }
 
     // convenient for unit-test.

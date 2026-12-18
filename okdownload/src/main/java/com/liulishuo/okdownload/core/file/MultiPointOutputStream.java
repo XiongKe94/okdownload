@@ -52,6 +52,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class MultiPointOutputStream {
     private static final String TAG = "MultiPointOutputStream";
+    // Upper bound of one wait in parkThread(); the waiter re-checks its condition after it.
+    private static final long PARK_CHECK_INTERVAL_MILLIS = 1_000L;
     private static final ExecutorService FILE_IO_EXECUTOR = new ThreadPoolExecutor(0,
             Integer.MAX_VALUE,
             60, TimeUnit.SECONDS, new SynchronousQueue<Runnable>(),
@@ -80,7 +82,7 @@ public class MultiPointOutputStream {
     @NonNull private final Runnable syncRunnable;
     private String path;
 
-    IOException syncException;
+    volatile IOException syncException;
     @NonNull ArrayList<Integer> noMoreStreamList;
 
     @SuppressFBWarnings("IS2_INCONSISTENT_SYNC")
@@ -222,7 +224,9 @@ public class MultiPointOutputStream {
         if (syncFuture == null || syncFuture.isDone()) return;
 
         if (!isNoMoreStream) {
-            parkedRunBlockThreadMap.put(blockIndex, Thread.currentThread());
+            synchronized (parkedRunBlockThreadMap) {
+                parkedRunBlockThreadMap.put(blockIndex, Thread.currentThread());
+            }
         }
 
         if (runSyncThread != null) {
@@ -247,7 +251,18 @@ public class MultiPointOutputStream {
             } catch (ExecutionException ignored) {
             }
         } else {
-            parkThread();
+            // Wait until the sync thread releases this block. Re-checked after every (timed) park,
+            // so a sync thread that finished or died between the isDone check above and here
+            // can't leave this block thread parked forever (upstream "stuck task" reports).
+            while (isBlockThreadParked(blockIndex) && !syncFuture.isDone()) {
+                parkThread();
+            }
+        }
+    }
+
+    private boolean isBlockThreadParked(int blockIndex) {
+        synchronized (parkedRunBlockThreadMap) {
+            return parkedRunBlockThreadMap.get(blockIndex) == Thread.currentThread();
         }
     }
 
@@ -258,6 +273,8 @@ public class MultiPointOutputStream {
 
     public void inspectComplete(int blockIndex) throws IOException {
         final BlockInfo blockInfo = info.getBlock(blockIndex);
+        // upstream #339 #345: a chunked block has no expected length to compare with.
+        if (blockInfo.getContentLength() == Util.CHUNKED_CONTENT_LENGTH) return;
         if (!Util.isCorrectFull(blockInfo.getCurrentOffset(), blockInfo.getContentLength())) {
             throw new IOException("The current offset on block-info isn't update correct, "
                     + blockInfo.getCurrentOffset() + " != " + blockInfo.getContentLength()
@@ -280,7 +297,14 @@ public class MultiPointOutputStream {
         final DownloadOutputStream outputStream = outputStreamMap.get(blockIndex);
         if (outputStream != null) {
             outputStream.close();
-            outputStreamMap.remove(blockIndex);
+            // upstream #415: keep outputStreamMap and noSyncLengthMap consistent.
+            synchronized (noSyncLengthMap) {
+                outputStreamMap.remove(blockIndex);
+                final AtomicLong noSyncLength = noSyncLengthMap.get(blockIndex);
+                noSyncLengthMap.remove(blockIndex);
+                // what is left can't be flushed through this stream anymore.
+                if (noSyncLength != null) allNoSyncLength.addAndGet(-noSyncLength.get());
+            }
             Util.d(TAG, "OutputStream close task[" + task.getId() + "] block[" + blockIndex + "]");
         }
     }
@@ -291,7 +315,8 @@ public class MultiPointOutputStream {
     }
 
     void parkThread() {
-        LockSupport.park();
+        // timed: the caller re-checks its wake-up condition, see ensureSync
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(PARK_CHECK_INTERVAL_MILLIS));
     }
 
     // convenient for test
@@ -363,11 +388,30 @@ public class MultiPointOutputStream {
     void runSyncDelayException() {
         try {
             runSync();
-        } catch (IOException e) {
-            syncException = e;
+        } catch (Exception e) {
+            // upstream #238 #340: a RuntimeException (e.g. from the store) used to kill the sync
+            // thread silently, leaving block threads parked in ensureSync forever.
+            syncException = e instanceof IOException ? (IOException) e : new IOException(e);
             Util.w(TAG, "Sync to breakpoint-store for task[" + task.getId() + "] "
                     + "failed with cause: " + e);
+        } finally {
+            // never leave a block thread parked once the sync thread is gone.
+            unparkAllParkedRunBlockThreads();
         }
+    }
+
+    private void unparkAllParkedRunBlockThreads() {
+        final List<Thread> parkedThreads;
+        synchronized (parkedRunBlockThreadMap) {
+            final int size = parkedRunBlockThreadMap.size();
+            parkedThreads = new ArrayList<>(size);
+            for (int i = 0; i < size; i++) {
+                final Thread parkedThread = parkedRunBlockThreadMap.valueAt(i);
+                if (parkedThread != null) parkedThreads.add(parkedThread);
+            }
+            parkedRunBlockThreadMap.clear();
+        }
+        for (Thread parkedThread : parkedThreads) unparkThread(parkedThread);
     }
 
     void runSync() throws IOException {
@@ -394,18 +438,16 @@ public class MultiPointOutputStream {
                 }
 
                 for (Integer blockIndex : state.newNoMoreStreamBlockList) {
-                    final Thread parkedThread = parkedRunBlockThreadMap.get(blockIndex);
-                    parkedRunBlockThreadMap.remove(blockIndex);
+                    final Thread parkedThread;
+                    synchronized (parkedRunBlockThreadMap) {
+                        parkedThread = parkedRunBlockThreadMap.get(blockIndex);
+                        parkedRunBlockThreadMap.remove(blockIndex);
+                    }
                     if (parkedThread != null) unparkThread(parkedThread);
                 }
 
                 if (state.isNoMoreStream) {
-                    final int size = parkedRunBlockThreadMap.size();
-                    for (int i = 0; i < size; i++) {
-                        final Thread parkedThread = parkedRunBlockThreadMap.valueAt(i);
-                        if (parkedThread != null) unparkThread(parkedThread);
-                    }
-                    parkedRunBlockThreadMap.clear();
+                    unparkAllParkedRunBlockThreads();
                     break;
                 } else {
                     continue;
@@ -447,25 +489,37 @@ public class MultiPointOutputStream {
 
     void flushProcess() throws IOException {
         boolean success;
+        // upstream #415: snapshot under the lock (keys of noSyncLengthMap may differ from the
+        // index order of outputStreamMap), but don't hold the lock during the flush I/O.
         final int size;
+        final int[] blockIndexes;
+        final AtomicLong[] noSyncLengths;
+        final DownloadOutputStream[] streams;
         synchronized (noSyncLengthMap) {
-            // make sure the length of noSyncLengthMap is equal to outputStreamMap
             size = noSyncLengthMap.size();
+            blockIndexes = new int[size];
+            noSyncLengths = new AtomicLong[size];
+            streams = new DownloadOutputStream[size];
+            for (int i = 0; i < size; i++) {
+                blockIndexes[i] = noSyncLengthMap.keyAt(i);
+                noSyncLengths[i] = noSyncLengthMap.valueAt(i);
+                streams[i] = outputStreamMap.get(blockIndexes[i]);
+            }
         }
 
         final SparseArray<Long> increaseLengthMap = new SparseArray<>(size);
 
         try {
             for (int i = 0; i < size; i++) {
-                final int blockIndex = outputStreamMap.keyAt(i);
+                final int blockIndex = blockIndexes[i];
+                final DownloadOutputStream outputStream = streams[i];
+                if (outputStream == null) continue;
                 // because we get no sync length value before flush and sync,
                 // so the length only possible less than or equal to the real persist
                 // length.
-                final long noSyncLength = noSyncLengthMap.get(blockIndex).get();
+                final long noSyncLength = noSyncLengths[i].get();
                 if (noSyncLength > 0) {
                     increaseLengthMap.put(blockIndex, noSyncLength);
-                    final DownloadOutputStream outputStream = outputStreamMap
-                            .get(blockIndex);
                     outputStream.flushAndSync();
                 }
             }
@@ -482,8 +536,15 @@ public class MultiPointOutputStream {
                 final int blockIndex = increaseLengthMap.keyAt(i);
                 final long noSyncLength = increaseLengthMap.valueAt(i);
                 store.onSyncToFilesystemSuccess(info, blockIndex, noSyncLength);
-                allIncreaseLength += noSyncLength;
-                noSyncLengthMap.get(blockIndex).addAndGet(-noSyncLength);
+                synchronized (noSyncLengthMap) {
+                    // if the block was closed meanwhile, close() already took its no-sync
+                    // length out of allNoSyncLength.
+                    final AtomicLong noSyncLengthOfBlock = noSyncLengthMap.get(blockIndex);
+                    if (noSyncLengthOfBlock != null) {
+                        noSyncLengthOfBlock.addAndGet(-noSyncLength);
+                        allIncreaseLength += noSyncLength;
+                    }
+                }
                 Util.d(TAG, "OutputStream sync success (" + task.getId() + ") "
                         + "block(" + blockIndex + ") " + " syncLength(" + noSyncLength + ")"
                         + " currentOffset(" + info.getBlock(blockIndex).getCurrentOffset()
@@ -500,6 +561,12 @@ public class MultiPointOutputStream {
         DownloadOutputStream outputStream = outputStreamMap.get(blockIndex);
 
         if (outputStream == null) {
+            // upstream #82: mark dirty before the file is created/opened, otherwise a process
+            // killed right after creating the file leaves a clean breakpoint with a broken file.
+            if (firstOutputStream) {
+                store.markFileDirty(task.getId());
+            }
+
             @NonNull final Uri uri;
             final boolean isFileScheme = Util.isUriFileScheme(task.getUri());
             if (isFileScheme) {
@@ -520,46 +587,52 @@ public class MultiPointOutputStream {
                 uri = task.getUri();
             }
 
-            outputStream = OkDownload.with().outputStreamFactory().create(
-                    OkDownload.with().context(),
-                    uri,
-                    flushBufferSize);
-            if (supportSeek) {
-                final long seekPoint = info.getBlock(blockIndex).getRangeLeft();
-                if (seekPoint > 0) {
-                    // seek to target point
-                    outputStream.seek(seekPoint);
-                    Util.d(TAG, "Create output stream write from (" + task.getId()
-                            + ") block(" + blockIndex + ") " + seekPoint);
-                }
-            }
-
-            if (firstOutputStream) {
-                store.markFileDirty(task.getId());
-            }
-
-            if (!info.isChunked() && firstOutputStream && isPreAllocateLength) {
-                // pre allocate length
-                final long totalLength = info.getTotalLength();
-                if (isFileScheme) {
-                    final File file = task.getFile();
-                    final long requireSpace = totalLength - file.length();
-                    if (requireSpace > 0) {
-                        inspectFreeSpace(new StatFs(file.getAbsolutePath()), requireSpace);
-                        outputStream.setLength(totalLength);
+            final DownloadOutputStream newOutputStream = OkDownload.with().outputStreamFactory()
+                    .create(OkDownload.with().context(), uri, flushBufferSize);
+            try {
+                if (supportSeek) {
+                    final long seekPoint = info.getBlock(blockIndex).getRangeLeft();
+                    if (seekPoint > 0) {
+                        // seek to target point
+                        newOutputStream.seek(seekPoint);
+                        Util.d(TAG, "Create output stream write from (" + task.getId()
+                                + ") block(" + blockIndex + ") " + seekPoint);
                     }
-                } else {
-                    outputStream.setLength(totalLength);
                 }
+
+                if (!info.isChunked() && firstOutputStream && isPreAllocateLength) {
+                    // pre allocate length
+                    final long totalLength = info.getTotalLength();
+                    if (isFileScheme) {
+                        final File file = task.getFile();
+                        final long requireSpace = totalLength - file.length();
+                        if (requireSpace > 0) {
+                            inspectFreeSpace(new StatFs(file.getAbsolutePath()), requireSpace);
+                            newOutputStream.setLength(totalLength);
+                        }
+                    } else {
+                        newOutputStream.setLength(totalLength);
+                    }
+                }
+            } catch (Throwable t) {
+                // upstream #349 #279: the stream isn't tracked yet, close it or the fd leaks.
+                try {
+                    newOutputStream.close();
+                } catch (IOException closeError) {
+                    Util.w(TAG, "close output stream failed after create failed: "
+                            + closeError);
+                }
+                throw t;
             }
 
             synchronized (noSyncLengthMap) {
                 // make sure the length of noSyncLengthMap is equal to outputStreamMap
-                outputStreamMap.put(blockIndex, outputStream);
+                outputStreamMap.put(blockIndex, newOutputStream);
                 noSyncLengthMap.put(blockIndex, new AtomicLong());
             }
 
             firstOutputStream = false;
+            outputStream = newOutputStream;
         }
 
         return outputStream;

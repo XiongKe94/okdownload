@@ -44,8 +44,10 @@ public interface DownloadStore extends BreakpointStore {
      * Mark the file relate to the {@code id} is dirty state.
      *
      * @param id the task id
+     * @throws IOException if the dirty state can't be persisted (e.g. a database failure), it
+     *                     ends the task with an error.
      */
-    boolean markFileDirty(int id);
+    boolean markFileDirty(int id) throws IOException;
 
     /**
      * Mark the file relate to the {@code id} is clear state.

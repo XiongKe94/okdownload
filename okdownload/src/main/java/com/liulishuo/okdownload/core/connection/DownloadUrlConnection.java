@@ -155,7 +155,30 @@ public class DownloadUrlConnection implements DownloadConnection, DownloadConnec
         try {
             final InputStream inputStream = connection.getInputStream();
             if (inputStream != null) inputStream.close();
-        } catch (IOException ignored) {
+        } catch (Exception ignored) {
+            // upstream #474 #221 #223: getInputStream throws for error responses (IOException)
+            // and on some platforms unchecked exceptions; release() must never throw. The body of
+            // an error response is on the error stream, close it so the connection is released,
+            // otherwise drop the connection.
+            releaseErrorStream();
+        }
+    }
+
+    private void releaseErrorStream() {
+        if (!(connection instanceof HttpURLConnection)) return;
+        final HttpURLConnection httpConnection = (HttpURLConnection) connection;
+        try {
+            final InputStream errorStream = httpConnection.getErrorStream();
+            if (errorStream != null) {
+                errorStream.close();
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            httpConnection.disconnect();
+        } catch (Exception ignored) {
         }
     }
 

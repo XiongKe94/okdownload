@@ -16,9 +16,13 @@
 
 package com.liulishuo.okdownload;
 
+import android.content.ContentResolver;
+import android.net.Uri;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.liulishuo.okdownload.core.Util;
 import com.liulishuo.okdownload.core.breakpoint.BreakpointInfo;
 import com.liulishuo.okdownload.core.breakpoint.BreakpointStore;
 import com.liulishuo.okdownload.core.dispatcher.DownloadDispatcher;
@@ -65,28 +69,48 @@ public class StatusUtil {
             if (!info.isChunked() && info.getTotalLength() <= 0) {
                 return Status.UNKNOWN;
             } else if ((targetFile != null && targetFile.equals(info.getFile()))
-                    && targetFile.exists()
+                    && isFileExist(task, targetFile)
                     && info.getTotalOffset() == info.getTotalLength()) {
                 return Status.COMPLETED;
             } else if (filename == null && info.getFile() != null
-                    && info.getFile().exists()) {
+                    && isFileExist(task, info.getFile())) {
                 return Status.IDLE;
             } else if (targetFile != null && targetFile.equals(info.getFile())
-                    && targetFile.exists()) {
+                    && isFileExist(task, targetFile)) {
                 return Status.IDLE;
             }
         } else if (store.isOnlyMemoryCache() || store.isFileDirty(task.getId())) {
             return Status.UNKNOWN;
-        } else if (targetFile != null && targetFile.exists()) {
+        } else if (targetFile != null && isFileExist(task, targetFile)) {
             return Status.COMPLETED;
         } else {
             filename = store.getResponseFilename(task.getUrl());
-            if (filename != null && new File(parentFile, filename).exists()) {
+            if (filename != null && isFileExist(task, new File(parentFile, filename))) {
                 return Status.COMPLETED;
             }
         }
 
         return Status.UNKNOWN;
+    }
+
+    /**
+     * upstream #90: a content:// task has no real {@link File} behind it, so
+     * {@code File.exists()} is always {@code false} there; ask the content resolver for the size
+     * instead.
+     */
+    private static boolean isFileExist(@NonNull DownloadTask task, @NonNull File file) {
+        // the uri can be null for mocked tasks, so check the scheme defensively.
+        final Uri uri = task.getUri();
+        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
+            return file.exists();
+        }
+
+        try {
+            return Util.getSizeFromContentUri(uri) > 0;
+        } catch (Exception e) {
+            Util.w("StatusUtil", "can't get size from content uri " + uri + ": " + e);
+            return false;
+        }
     }
 
     public static boolean isCompleted(@NonNull String url, @NonNull String parentPath,

@@ -101,7 +101,10 @@ public class FileDownloadList {
 
     public boolean remove(DownloadTaskAdapter downloadTaskAdapter) {
         Util.d(TAG, "remove task: " + downloadTaskAdapter.getId());
-        return list.remove(downloadTaskAdapter);
+        // guarded like every other access of list (upstream PR #493)
+        synchronized (list) {
+            return list.remove(downloadTaskAdapter);
+        }
     }
 
     /**

@@ -151,13 +151,19 @@ public class DownloadConnectionAdapter implements DownloadConnection, DownloadCo
             int redirectCount = 0;
             DownloadConnectionAdapter redirectConnectAdapter = null;
             DownloadConnection checkingDownloadConnection = originalConnection;
+            // Location of each hop must come from the latest response, not the first one.
+            Connected checkingConnected = originalConnected;
             while (RedirectUtil.isRedirect(responseCode)) {
-                checkingDownloadConnection.release();
                 if (++redirectCount > RedirectUtil.MAX_REDIRECT_TIMES) {
+                    checkingDownloadConnection.release();
                     throw new ProtocolException("Too many redirect requests: " + redirectCount);
                 }
 
-                redirectLocation = RedirectUtil.getRedirectedUrl(originalConnected, responseCode);
+                // read the Location before releasing the connection it belongs to.
+                final String location =
+                        RedirectUtil.getRedirectedUrl(checkingConnected, responseCode);
+                checkingDownloadConnection.release();
+                redirectLocation = location;
                 final DownloadConnection redirectConnection = OkDownload.with()
                         .connectionFactory().create(redirectLocation);
                 if (redirectConnection instanceof DownloadConnectionAdapter) {
@@ -168,6 +174,7 @@ public class DownloadConnectionAdapter implements DownloadConnection, DownloadCo
                     redirectConnectAdapter.fileDownloadConnection.execute();
                     responseCode = redirectConnectAdapter.getResponseCode();
                     checkingDownloadConnection = redirectConnection;
+                    checkingConnected = redirectConnectAdapter;
                 } else {
                     redirectLocation = null;
                     throw new InvalidClassException("The connection factory is customized, "

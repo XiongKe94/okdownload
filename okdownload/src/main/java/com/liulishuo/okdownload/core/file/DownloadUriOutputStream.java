@@ -67,9 +67,16 @@ public class DownloadUriOutputStream implements DownloadOutputStream {
 
     @Override
     public void close() throws IOException {
-        out.close();
-        fos.close();
-        pdf.close();
+        // upstream #349 #279: release the fd even if flushing the buffer on close fails.
+        try {
+            out.close();
+        } finally {
+            try {
+                fos.close();
+            } finally {
+                pdf.close();
+            }
+        }
     }
 
     @Override

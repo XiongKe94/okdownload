@@ -71,8 +71,8 @@ public class ListenerModelHandler<T extends ListenerModelHandler.ListenerModel> 
         T model = null;
         synchronized (this) {
             if (singleTaskModel != null && singleTaskModel.getId() == id) model = singleTaskModel;
+            if (model == null) model = modelList.get(id);
         }
-        if (model == null) model = modelList.get(id);
 
         if (model != null || !isAlwaysRecoverAssistModel()) return model;
 

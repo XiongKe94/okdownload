@@ -46,6 +46,7 @@ import static com.liulishuo.okdownload.core.Util.ETAG;
 import static com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_CREATED_RANGE_NOT_FROM_0;
 import static com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_ETAG_CHANGED;
 import static com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_PRECONDITION_FAILED;
+import static com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_RANGE_NOT_SUPPORTED;
 import static com.liulishuo.okdownload.core.cause.ResumeFailedCause.RESPONSE_RESET_RANGE_NOT_FROM_0;
 
 public class DownloadStrategy {
@@ -289,6 +290,13 @@ public class DownloadStrategy {
             final int code = connected.getResponseCode();
             final String newEtag = connected.getResponseHeaderField(ETAG);
 
+            // A 200 answers a range request with the whole file. For a block that doesn't start at
+            // byte 0 (e.g. a multi-block breakpoint migrated from 1.x) writing it into this block's
+            // range would corrupt the file, so restart from the beginning instead.
+            if (code == HttpURLConnection.HTTP_OK && blockInfo.getRangeLeft() > 0) {
+                throw new ResumeFailedException(RESPONSE_RANGE_NOT_SUPPORTED);
+            }
+
             final ResumeFailedCause resumeFailedCause = OkDownload.with().downloadStrategy()
                     .getPreconditionFailedCause(code, blockInfo.getCurrentOffset() != 0,
                             info, newEtag);
@@ -315,8 +323,10 @@ public class DownloadStrategy {
             return RESPONSE_PRECONDITION_FAILED;
         }
 
-        if (!Util.isEmpty(localEtag) && !Util.isEmpty(responseEtag) && !responseEtag
-                .equals(localEtag)) {
+        // upstream #258: an etag change only matters when there is local data to resume, a
+        // fresh download (nothing proceeded yet) just adopts the new etag.
+        if (isAlreadyProceed && !Util.isEmpty(localEtag) && !Util.isEmpty(responseEtag)
+                && !responseEtag.equals(localEtag)) {
             // etag changed.
             // also etag changed is relate to HTTP_PRECON_FAILED
             return RESPONSE_ETAG_CHANGED;
@@ -334,6 +344,12 @@ public class DownloadStrategy {
 
         if (responseCode == HttpURLConnection.HTTP_RESET && isAlreadyProceed) {
             return RESPONSE_RESET_RANGE_NOT_FROM_0;
+        }
+
+        if (responseCode == HttpURLConnection.HTTP_OK && isAlreadyProceed) {
+            // upstream #287 #175: the server ignored the Range header, so the breakpoint can't be
+            // resumed; restart from the beginning instead of failing as server-canceled forever.
+            return RESPONSE_RANGE_NOT_SUPPORTED;
         }
 
         return null;

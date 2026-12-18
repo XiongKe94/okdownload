@@ -21,6 +21,7 @@ import androidx.annotation.Nullable;
 
 import com.liulishuo.okdownload.DownloadTask;
 import com.liulishuo.okdownload.OkDownload;
+import com.liulishuo.okdownload.core.Util;
 import com.liulishuo.okdownload.core.cause.EndCause;
 
 import java.io.IOException;
@@ -101,7 +102,7 @@ public class RemitStoreOnSQLite implements RemitSyncExecutor.RemitAgent, Downloa
         return null;
     }
 
-    @Override public boolean markFileDirty(int id) {
+    @Override public boolean markFileDirty(int id) throws IOException {
         return onSQLiteWrapper.markFileDirty(id);
     }
 
@@ -151,15 +152,24 @@ public class RemitStoreOnSQLite implements RemitSyncExecutor.RemitAgent, Downloa
         sqLiteHelper.runInTransaction(() -> {
             sqLiteHelper.removeInfo(id);
 
+            // Insert whenever there is an info: the executor marks the id as free to the database
+            // right after this, and from then on only row updates are issued. Skipping the insert
+            // for a not-yet-named or not-yet-written breakpoint left no row to update, so the
+            // breakpoint was never persisted (upstream #408 #395 #499).
             final BreakpointInfo info = sqliteCache.get(id);
-            if (info == null || info.getFilename() == null || info.getTotalOffset() <= 0) return;
+            if (info == null) return;
 
             sqLiteHelper.insert(info);
         });
     }
 
     @Override public void removeInfo(int id) {
-        sqLiteHelper.removeInfo(id);
+        // runs on the remit handler thread: an exception escaping here would crash the app.
+        try {
+            sqLiteHelper.removeInfo(id);
+        } catch (IOException e) {
+            Util.w(TAG, "remove info " + id + " from database failed: " + e);
+        }
     }
 
     public static void setRemitToDBDelayMillis(int delayMillis) {

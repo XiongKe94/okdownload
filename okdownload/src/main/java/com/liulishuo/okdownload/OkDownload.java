@@ -57,13 +57,16 @@ public class OkDownload {
         this.context = context;
         this.downloadDispatcher = downloadDispatcher;
         this.callbackDispatcher = callbackDispatcher;
-        this.breakpointStore = store;
+        // The dispatcher and the public breakpointStore must share the same (remit-wrapped) store,
+        // otherwise RemitStoreOnSQLite.setRemitToDBDelayMillis can never find it (upstream #500).
+        final DownloadStore downloadStore = Util.createRemitDatabase(store);
+        this.breakpointStore = downloadStore;
         this.connectionFactory = connectionFactory;
         this.outputStreamFactory = outputStreamFactory;
         this.processFileStrategy = processFileStrategy;
         this.downloadStrategy = downloadStrategy;
 
-        this.downloadDispatcher.setDownloadStore(Util.createRemitDatabase(store));
+        this.downloadDispatcher.setDownloadStore(downloadStore);
     }
 
     public DownloadDispatcher downloadDispatcher() { return downloadDispatcher; }
